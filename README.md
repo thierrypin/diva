@@ -74,11 +74,16 @@ No aparelho já conectado, *Ajustes › Conectar outro aparelho* copia um link. 
 | Lugar | O que guarda |
 | --- | --- |
 | Drive, `Divã/Pacientes/<nome>/` | Documentos de cada paciente, que também abrem direto no Drive |
+| Drive, `Divã/Pacientes/<nome>/Prontuário <ano>` | Cadastro, sessões, anotações, lista de documentos e notas daquele ano, em Google Docs |
 | Drive, `Divã/Dados do aplicativo/` | Cadastros, sessões, anotações, avisos e notas. Não edite à mão |
 | Drive, `Divã/Cópias de segurança/` | Uma cópia completa dos dados por semana. As antigas podem ser apagadas |
 | Google Agenda, `Divã · Sessões` | Sessões. Arrastar ou apagar um evento ali muda a sessão no app |
 | Agenda do paciente | Só se os convites estiverem ligados no cadastro dele: data, hora e local ou link |
 | Cada aparelho | Cópia completa de tudo, menos dos documentos já enviados |
+
+**Ler os dados sem o app:** abra no Drive a pasta do paciente e o `Prontuário` do ano desejado. O app o atualiza uma vez por dia, na primeira sincronização, então o que foi escrito depois aparece no próximo dia de uso. Não edite esse documento, porque o app o regrava. Ele contém as anotações clínicas: não compartilhe a pasta do paciente. Quando o ano vira, o documento anterior guarda o cadastro da época e só muda se um registro daquele ano for alterado.
+
+**Guardar por 5 anos ou mais:** uma vez por mês, baixe a pasta `Divã` inteira do Drive e guarde-a em um disco externo criptografado. Assim os dados não dependem só da conta Google.
 
 **Recuperar algo excluído:** baixe do Drive a cópia de segurança mais recente e escolha esse arquivo em *Ajustes › Recuperar de uma cópia*. Volta só o que foi excluído depois da cópia; o que continua no app não muda. Documentos excluídos ficam 30 dias na lixeira do Drive e são restaurados por lá.
 
@@ -124,6 +129,7 @@ Sem etapa de compilação e sem dependências para instalar. `npm test` precisa 
 | `app/js/dados.js` | Dados em memória e no navegador (IndexedDB) |
 | `app/js/mescla.js` | Junção das versões de dois aparelhos |
 | `app/js/sincronia.js`, `google.js` | Google Drive, Google Agenda e login |
+| `app/js/prontuario.js` | Texto do prontuário anual de cada paciente |
 | `app/js/telas/` | Telas, com Preact e htm (cópia em `app/js/vendor/`) |
 | `app/sw.js` | Funcionamento sem internet. Arquivo novo em `app/` precisa entrar na lista dele; um teste confere |
 | `test/google-falso.js`, `aparelho.js` | Imitação do Google e aparelhos em memória usados nos testes |

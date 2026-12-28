@@ -87,7 +87,8 @@ function ContaGoogle() {
         <${BotaoArquivo} aoEscolher=${recuperar}>Recuperar de uma cópia<//>
         <button class="botao perigo" onClick=${sair}>Desconectar</button>
       </div>
-      <p class="dica">Toda semana uma cópia completa dos dados vai para a pasta "Cópias de segurança", no Drive.</p>
+      <p class="dica">Toda semana uma cópia completa dos dados vai para a pasta "Cópias de segurança", no Drive.
+        A pasta de cada paciente tem um prontuário por ano, em Google Docs, atualizado uma vez por dia em que o app é usado.</p>
     </section>`;
   return html`
     <form class="cartao" onSubmit=${conectar}><h2>Conta Google</h2>

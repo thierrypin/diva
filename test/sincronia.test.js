@@ -30,7 +30,7 @@ test('segundo aparelho recebe tudo, sem duplicar sessões nem eventos', async ()
   assert.equal(daAgenda(conta).find(e => e.id === S).summary, 'Maria S.');
   assert.equal(pc.sinc.temPendencias(), false);
   assert.deepEqual([...conta.arquivos.values()].map(f => f.name).sort(), ['Dados do aplicativo', 'Divã', 'Pacientes',
-    'Cópias de segurança', '2026-12-28.json', 'cadastros.json', 'sessoes-2026-12.json', 'sessoes-2027-01.json', 'sessoes-2027-02.json'].sort());
+    'Cópias de segurança', 'Maria da Silva', 'Prontuário 2026 - Maria da Silva', '2026-12-28.json', 'cadastros.json', 'sessoes-2026-12.json', 'sessoes-2027-01.json', 'sessoes-2027-02.json'].sort());
 });
 
 test('sincronizar sem novidade não grava nada', async () => {

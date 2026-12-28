@@ -4,6 +4,7 @@
 //   Divã/Dados do aplicativo/cadastros.json         pacientes, notas, avisos, lista de documentos, ajustes
 //   Divã/Dados do aplicativo/sessoes-AAAA-MM.json   sessões, um arquivo por mês
 //   Divã/Pacientes/<nome>/...                       documentos, que também podem ser abertos direto no Drive
+//   Divã/Pacientes/<nome>/Prontuário AAAA - <nome>  Google Docs com tudo daquele ano, para ler sem o app
 //   Divã/Cópias de segurança/AAAA-MM-DD.json        cópia completa semanal, que o app nunca mais altera
 //
 // Cada sincronização baixa o que mudou, junta registro a registro (mescla.js) e só então envia. Se dois aparelhos
@@ -13,6 +14,7 @@ import {
   minutosEntre, ocorrenciaNaSerie, planejarSeries, serieDaSessao, somaDias, ultimoDia,
 } from './modelo.js';
 import { igual, pendente, semBase } from './mescla.js';
+import { prontuarios } from './prontuario.js';
 
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const ENVIO = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -196,6 +198,52 @@ export function criarSincronia({ dados, disco, google, relogio = Date.now, fuso 
         if (e.status !== 404) throw e;
       }
       await dados.salvar(c, { id: r.id, lixeira: null });
+    }
+  }
+
+  // ---------- prontuários ----------
+
+  const resumo = async texto => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto))),
+    b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+
+  // No máximo uma vez por dia, e só os documentos cujo conteúdo mudou.
+  // `prontuarios`, no paciente, guarda por ano o id do documento e o resumo do que foi enviado.
+  async function atualizarProntuarios(pastas) {
+    const dia = diaAtual();
+    if (dados.config().prontuariosEm === dia) return;
+    const erros = [];
+    for (const { id } of dados.lista('pacientes')) {
+      try {
+        await enviarProntuarios(pastas, id);
+      } catch (e) {
+        if (!e.status) throw e; // sem internet ou sem login: não adianta tentar os outros
+        erros.push(e);
+      }
+    }
+    if (erros.length) throw erros[0];
+    await dados.salvarConfig({ prontuariosEm: dia });
+  }
+
+  async function enviarProntuarios(pastas, pacienteId) {
+    const paciente = () => dados.pega('pacientes', pacienteId);
+    if (!paciente()) return; // excluído enquanto os outros eram enviados
+    const colecoes = { sessoes: dados.lista('sessoes'), documentos: dados.lista('documentos'), notas: dados.lista('notas') };
+    for (const { ano, nome, html, chave } of prontuarios(paciente(), colecoes, dados.config(), agoraMesmo())) {
+      const novo = await resumo(chave), atual = paciente()?.prontuarios?.[ano];
+      if (atual?.resumo === novo) continue;
+      const guardar = async m => {
+        if (paciente()) await dados.salvar('pacientes', { id: pacienteId, prontuarios: { ...paciente().prontuarios, [ano]: m } });
+      };
+      const pasta = paciente() && await pastaDoPaciente(pastas, pacienteId);
+      if (!pasta) return;
+      let id = atual && await existente(atual.id, 'trashed') ? atual.id : null;
+      if (!id) {
+        id = (await g('POST', DRIVE, { query: { fields: 'id' },
+          json: { name: nome, parents: [pasta], mimeType: 'application/vnd.google-apps.document' } })).id;
+        await guardar({ id, resumo: null }); // envio interrompido continua no mesmo documento
+      } else await g('PATCH', `${DRIVE}/${id}`, { json: { name: nome } });
+      await g('PATCH', `${ENVIO}/${id}`, { query: { uploadType: 'media', fields: 'id' }, corpo: new Blob([html], { type: 'text/html' }) });
+      await guardar({ id, resumo: novo });
     }
   }
 
@@ -558,7 +606,8 @@ export function criarSincronia({ dados, disco, google, relogio = Date.now, fuso 
     await dados.atualizarSessoes();
     await enviarDados(pastas, remotos); // dados primeiro: agenda e documentos podem demorar
     const erros = [];
-    for (const etapa of [() => sincronizarDocumentos(pastas), sincronizarAgenda, () => copiarDados(pastas)]) await etapa().catch(e => erros.push(e));
+    for (const etapa of [() => sincronizarDocumentos(pastas), sincronizarAgenda, () => copiarDados(pastas),
+      () => atualizarProntuarios(pastas)]) await etapa().catch(e => erros.push(e));
     await enviarDados(pastas, remotos);
     if (erros.length) throw erros[0];
   }

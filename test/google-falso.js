@@ -80,7 +80,7 @@ export function criarGoogleFalso() {
     const f = arquivos.get(id);
     if (!f) return erro(404, 'notFound');
     f.bytes = Buffer.from(await new Response(corpo).arrayBuffer());
-    if (corpo.type) f.mimeType = corpo.type;
+    if (corpo.type && !f.mimeType?.includes('google-apps')) f.mimeType = corpo.type;
     return ok(ver(f));
   }
 
