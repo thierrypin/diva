@@ -4,7 +4,7 @@
 //   dia    = 'AAAA-MM-DD'
 //   inicio = 'AAAA-MM-DDTHH:MM'
 
-export const COLECOES = ['pacientes', 'sessoes', 'documentos', 'notas', 'avisos', 'config'];
+export const COLECOES = ['pacientes', 'sessoes', 'series', 'documentos', 'notas', 'avisos', 'config'];
 
 export const STATUS = { agendada: 'Agendada', realizada: 'Realizada', falta: 'Falta', cancelada: 'Cancelada' };
 export const SITUACOES = { ativo: 'Em atendimento', pausado: 'Pausado', encerrado: 'Encerrado' };
@@ -115,6 +115,11 @@ export const efetiva = (sessao, paciente, config = CONFIG_PADRAO) => ({
   link: paciente?.linkFixo || sessao.link || '',
 });
 
+const passoDe = h => 7 * (h.cada || 1);
+const primeiroDia = h => somaDias(h.desde, (h.dia - diaSemana(h.desde) + 7) % 7);
+// Primeiro dia da repetição que não é anterior a `minimo`.
+const naGrade = (dia, passo, minimo) => dia < minimo ? somaDias(dia, Math.ceil(diasEntre(dia, minimo) / passo) * passo) : dia;
+
 // Compara a agenda com os horários fixos e diz o que criar, mover e retirar.
 // O id de cada sessão regular sai do horário + data, então dois aparelhos geram exatamente a mesma sessão.
 export function planejarSessoes(pacientes, sessoes, agora, semanas = 8) {
@@ -125,10 +130,9 @@ export function planejarSessoes(pacientes, sessoes, agora, semanas = 8) {
   for (const p of pacientes) {
     if (p.excluido || p.situacao !== 'ativo') continue;
     for (const h of p.horarios ?? []) {
-      const passo = 7 * (h.cada || 1);
-      let dia = somaDias(h.desde, (h.dia - diaSemana(h.desde) + 7) % 7);
-      if (dia < minimo) dia = somaDias(dia, Math.ceil(diasEntre(dia, minimo) / passo) * passo);
-      for (; dia <= limite; dia = somaDias(dia, passo)) {
+      const passo = passoDe(h);
+      const ultimo = h.ate && h.ate < limite ? h.ate : limite;
+      for (let dia = naGrade(primeiroDia(h), passo, minimo); dia <= ultimo; dia = somaDias(dia, passo)) {
         const id = idSessao(dia, h.id);
         esperadas.set(id, { id, pacienteId: p.id, horarioId: h.id, inicio: `${dia}T${h.hora}`, status: 'agendada' });
       }
@@ -169,16 +173,79 @@ export function nomeNaAgenda(nome, modo) {
 export function eventoDaSessao(sessao, paciente, config) {
   if (sessao.excluido || !paciente || sessao.status === 'cancelada') return null;
   const s = efetiva(sessao, paciente, config);
+  const nome = nomeNaAgenda(paciente.nome, config.nomeNaAgenda), convidado = emailConvidado(paciente);
   return {
-    titulo: nomeNaAgenda(paciente.nome, config.nomeNaAgenda) + (s.status === 'falta' ? ' (falta)' : ''),
+    // O convidado vê o mesmo título: neutro, e sem dizer que houve falta.
+    titulo: convidado ? `Sessão - ${nome}` : nome + (s.status === 'falta' ? ' (falta)' : ''),
     inicio: s.inicio,
     fim: somaMinutos(s.inicio, s.duracao),
     local: s.modalidade === 'online' ? paciente.linkFixo || '' : config.endereco || '',
     meet: s.modalidade === 'online' && !paciente.linkFixo,
+    convidado,
   };
 }
 
 export const assinatura = evento => evento && JSON.stringify(Object.values(evento));
+export const convidadoNa = assinatura => assinatura ? JSON.parse(assinatura)[5] : null;
+
+// ---------- séries: horário fixo de paciente que recebe convites ----------
+//
+// Um evento recorrente na Google Agenda, para o paciente receber um convite só. As sessões continuam sendo registros
+// separados no app; cada uma corresponde à ocorrência do seu dia original. Mudou dia, hora ou frequência: a série
+// é encerrada e outra começa.
+//   serie = { id, pacienteId, horarioId, inicio, cada, ate, fim, evento, link, recusada }
+//   ate: último dia, definido no horário fixo. fim: momento em que a série foi encerrada pelo app.
+
+export const emailConvidado = p => p?.convidar && p.email?.trim() || null;
+
+// Primeira ocorrência que ainda não passou. Pula a sessão que já aconteceu adiantada ou em outra hora.
+function proximaOcorrencia(inicio, passo, horarioId, sessoes, agora) {
+  const h = hora(inicio);
+  let dia = naGrade(inicio.slice(0, 10), passo, agora.slice(0, 10));
+  const passou = () => {
+    const s = sessoes.get(idSessao(dia, horarioId));
+    return `${dia}T${h}` < agora || (s && !s.excluido && s.inicio < agora);
+  };
+  while (passou()) dia = somaDias(dia, passo);
+  return `${dia}T${h}`;
+}
+
+export function planejarSeries(pacientes, series, sessoes, agora) {
+  const desejadas = [];
+  for (const p of pacientes) {
+    if (p.excluido || p.situacao !== 'ativo' || !emailConvidado(p)) continue;
+    for (const h of p.horarios ?? []) {
+      const doHorario = series.filter(r => r.horarioId === h.id), passo = passoDe(h);
+      const proxima = proximaOcorrencia(`${primeiroDia(h)}T${h.hora}`, passo, h.id, sessoes, agora);
+      const atual = doHorario.filter(r => !r.fim && r.cada === passo / 7
+        && proximaOcorrencia(r.inicio, passo, h.id, sessoes, agora) === proxima).sort((a, b) => a.id.localeCompare(b.id))[0];
+      const inicio = atual?.inicio ?? proxima;
+      if (h.ate && inicio.slice(0, 10) > h.ate) continue;
+      // Id previsível: dois aparelhos criam a mesma série, não duas.
+      desejadas.push({ id: atual?.id ?? `serie${h.id}n${doHorario.length}`, pacienteId: p.id, horarioId: h.id, inicio, cada: passo / 7, ate: h.ate || null });
+    }
+  }
+  return { desejadas, encerrar: series.filter(r => !r.fim && !desejadas.some(d => d.id === r.id)) };
+}
+
+// Início original, na série, da sessão com este id; null se a série não passa por esse dia.
+export function ocorrenciaNaSerie(serie, sessaoId) {
+  if (sessaoId.slice(0, -8) !== serie.horarioId) return null;
+  const dia = sessaoId.slice(-8).replace(/(....)(..)(..)/, '$1-$2-$3'), original = `${dia}T${hora(serie.inicio)}`;
+  const dentro = original >= serie.inicio && (!serie.fim || original < serie.fim) && (!serie.ate || dia <= serie.ate)
+    && diasEntre(serie.inicio.slice(0, 10), dia) % passoDe(serie) === 0;
+  return dentro ? original : null;
+}
+export const serieDaSessao = (series, sessaoId) => series.filter(r => ocorrenciaNaSerie(r, sessaoId))
+  .sort((a, b) => a.inicio.localeCompare(b.inicio) || a.id.localeCompare(b.id))[0];
+
+// Último dia da série que começa até o momento `limite`, ou null.
+export function ultimoDia(serie, limite) {
+  const passo = passoDe(serie), dias = diasEntre(serie.inicio.slice(0, 10), limite.slice(0, 10));
+  let dia = somaDias(serie.inicio.slice(0, 10), Math.floor(dias / passo) * passo);
+  if (`${dia}T${hora(serie.inicio)}` > limite) dia = somaDias(dia, -passo);
+  return `${dia}T${hora(serie.inicio)}` >= serie.inicio ? dia : null;
+}
 
 // ---------- mensagens ----------
 

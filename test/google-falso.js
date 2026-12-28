@@ -10,6 +10,7 @@ export function criarGoogleFalso() {
   const arquivos = new Map(), agendas = new Map();
   const conta = {
     arquivos, agendas,
+    emails: [],             // avisos que o Google mandaria aos convidados: 'id metodo'
     pedidos: [],            // 'METODO caminho' de tudo que foi chamado
     invisiveis: new Set(),  // ids que a busca do Drive ainda não mostra (demora real do índice)
     antes: null,            // (metodo, url) => status de erro a devolver, ou nada
@@ -30,8 +31,8 @@ export function criarGoogleFalso() {
       if ((r = /^\/drive\/v3\/files\/(.+)$/.exec(caminho))) return arquivo(method, r[1], url.searchParams, json);
       if ((r = /^\/upload\/drive\/v3\/files\/(.+)$/.exec(caminho))) return conteudo(r[1], body);
       if (caminho === '/calendar/v3/calendars') return criarAgenda(json());
-      if ((r = /^\/calendar\/v3\/calendars\/([^/]+)\/events(?:\/(.+))?$/.exec(caminho)))
-        return eventos(method, r[1], r[2], url.searchParams, json);
+      if ((r = /^\/calendar\/v3\/calendars\/([^/]+)\/events(?:\/([^/]+)(\/instances)?)?$/.exec(caminho)))
+        return eventos(method, r[1], r[2], url.searchParams, json, !!r[3]);
       return erro(400, `não imitado: ${method} ${caminho}`);
     },
   };
@@ -89,22 +90,48 @@ export function criarGoogleFalso() {
     agendas.set(id, { ...dados, id, eventos: new Map(), versao: 0 });
     return ok({ ...dados, id });
   }
-  function eventos(metodo, agendaId, id, p, json) {
+  // Séries: o horário é sempre -03:00. As ocorrências alteradas ficam guardadas como eventos, com recurringEventId.
+  const emUTC = inicio => new Date(`${inicio}-03:00`).toISOString().replace(/[-:]|\.\d+/g, '');
+  function ocorrencias(serie) {
+    const [, cada] = /INTERVAL=(\d+)/.exec(serie.recurrence[0]), [, ate = '9'] = /UNTIL=(\w+)/.exec(serie.recurrence[0]) ?? [];
+    const duracao = Date.parse(serie.end.dateTime) - Date.parse(serie.start.dateTime), todas = new Map();
+    for (let i = 0, t = Date.parse(`${serie.start.dateTime}Z`); i < 30; i++, t += cada * 7 * 864e5) {
+      const inicio = new Date(t).toISOString().slice(0, 19), fim = new Date(t + duracao).toISOString().slice(0, 19), id = `${serie.id}_${emUTC(inicio)}`;
+      if (emUTC(inicio) <= ate) todas.set(id, { ...serie, recurrence: undefined, id, recurringEventId: serie.id,
+        originalStartTime: { dateTime: inicio }, start: { dateTime: inicio }, end: { dateTime: fim } });
+    }
+    return todas;
+  }
+  const verEvento = e => {
+    const hora = t => t && { dateTime: `${t.dateTime}-03:00` };
+    if (e.status === 'cancelled') return { id: e.id, status: e.status, recurringEventId: e.recurringEventId, originalStartTime: hora(e.originalStartTime) };
+    return { ...e, start: hora(e.start), end: hora(e.end), originalStartTime: hora(e.originalStartTime) };
+  };
+  function eventos(metodo, agendaId, id, p, json, instancias) {
     const agenda = agendas.get(agendaId);
     if (!agenda) return erro(404, 'notFound');
+    const avisar = e => { if (p.get('sendUpdates') === 'all' && e.attendees?.length) conta.emails.push(`${metodo} ${e.id}`); };
     const gravar = (e, dados) => {
+      if (dados.attendees?.some(a => !/^\S+@\S+$/.test(a.email))) return erro(400, 'invalid');
       const { conferenceData, ...resto } = dados;
       Object.assign(e, resto, { versao: ++agenda.versao, updated: instante() });
       if (p.get('conferenceDataVersion') === '1' && conferenceData !== undefined)
         e.hangoutLink = conferenceData?.createRequest ? `https://meet.google.com/m${++serie}` : undefined;
-      return ok(e);
+      avisar(e);
+      return ok(verEvento(e));
     };
     if (metodo === 'POST') {
       const dados = json();
       if (!/^[a-v0-9]{5,1024}$/.test(dados.id)) return erro(400, 'invalid');
       if (agenda.eventos.has(dados.id)) return erro(409, 'duplicate');
-      agenda.eventos.set(dados.id, { id: dados.id });
-      return gravar(agenda.eventos.get(dados.id), dados);
+      const novo = { id: dados.id }, resposta = gravar(novo, dados);
+      if (resposta.ok) agenda.eventos.set(novo.id, novo);
+      return resposta;
+    }
+    if (instancias) {
+      const serie = agenda.eventos.get(id);
+      if (!serie || serie.status === 'cancelled') return erro(404, 'notFound');
+      return ok({ items: [...ocorrencias(serie).values()].map(o => verEvento(agenda.eventos.get(o.id) ?? o)) });
     }
     if (metodo === 'GET') {
       const desde = p.get('syncToken');
@@ -114,16 +141,21 @@ export function criarGoogleFalso() {
         .filter(e => e.status !== 'cancelled' || desde || p.get('showDeleted') === 'true');
       const fim = inicio + porPagina;
       return ok({
-        items: itens.slice(inicio, fim).map(e => e.status === 'cancelled' ? { id: e.id, status: e.status } : {
-          ...e, start: { dateTime: `${e.start.dateTime}-03:00` }, end: { dateTime: `${e.end.dateTime}-03:00` },
-        }),
+        items: itens.slice(inicio, fim).map(verEvento),
         ...(fim < itens.length ? { nextPageToken: String(fim) } : { nextSyncToken: `v${agenda.versao}` }),
       });
     }
-    const e = agenda.eventos.get(id);
-    if (!e) return erro(404, 'notFound');
+    let e = agenda.eventos.get(id);
+    if (!e) {
+      const serie = agenda.eventos.get(id.split('_')[0]);
+      e = serie?.recurrence && serie.status !== 'cancelled' && ocorrencias(serie).get(id);
+      if (!e) return erro(404, 'notFound');
+      agenda.eventos.set(id, e);
+    }
     if (metodo === 'PATCH') return gravar(e, json());
     if (e.status === 'cancelled') return erro(410, 'deleted');
+    avisar(e);
+    if (e.recurrence) for (const o of agenda.eventos.values()) if (o.recurringEventId === id) o.status = 'cancelled';
     Object.assign(e, { status: 'cancelled', versao: ++agenda.versao, updated: instante() });
     return ok(undefined);
   }

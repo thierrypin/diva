@@ -61,8 +61,8 @@ export async function criarDados(disco, { relogio = Date.now, canal } = {}) {
       for (const id of retirar) await dados.excluirSessao(id, { auto: true });
     },
     excluirSessao(id, extras) {
-      const { inicio, evento } = mapas.sessoes.get(id);
-      return dados.excluir('sessoes', id, { inicio, evento: evento ?? null, ...extras });
+      const { inicio, evento, ocorrencia } = mapas.sessoes.get(id);
+      return dados.excluir('sessoes', id, { inicio, evento: evento ?? null, ocorrencia: ocorrencia ?? null, ...extras });
     },
 
     // Traz de volta o que está em um arquivo de dados do Drive (a cópia semanal ou os do dia a dia) e não está mais no app.
@@ -70,10 +70,10 @@ export async function criarDados(disco, { relogio = Date.now, canal } = {}) {
     async recuperar(copia) {
       if (!copia?.formato) throw new Error('Este arquivo não é uma cópia do Divã.');
       let n = 0;
-      for (const c of COLECOES) for (const r of copia[c] ?? []) {
+      for (const c of COLECOES) for (const r of (c !== 'series' && copia[c]) || []) { // séries são refeitas a partir dos horários fixos
         const atual = mapas[c].get(r.id);
         if (atual && (!atual.excluido || atual.auto)) continue; // auto: sessão retirada porque o horário fixo mudou
-        await dados.salvar(c, { ...r, excluido: false, lixeira: null, ...(c === 'sessoes' ? { evento: null, link: null } : {}) });
+        await dados.salvar(c, { ...r, excluido: false, lixeira: null, ...(c === 'sessoes' ? { evento: null, ocorrencia: null, link: null } : {}) });
         n++;
       }
       return n;
@@ -91,11 +91,12 @@ export async function criarDados(disco, { relogio = Date.now, canal } = {}) {
 // Banco do navegador. `local` guarda o que é só deste aparelho (credenciais, posição da sincronização)
 // e `arquivos`, os documentos que ainda não subiram para o Drive.
 export function abrirDisco(nome = 'diva') {
-  const pedido = indexedDB.open(nome, 1);
+  const pedido = indexedDB.open(nome, 2);
   pedido.onupgradeneeded = () => {
-    for (const c of COLECOES) pedido.result.createObjectStore(c, { keyPath: 'id' });
-    pedido.result.createObjectStore('local');
-    pedido.result.createObjectStore('arquivos');
+    const criar = (nome, opcoes) => pedido.result.objectStoreNames.contains(nome) || pedido.result.createObjectStore(nome, opcoes);
+    for (const c of COLECOES) criar(c, { keyPath: 'id' });
+    criar('local');
+    criar('arquivos');
   };
   const promessa = p => new Promise((ok, erro) => { p.onsuccess = () => ok(p.result); p.onerror = () => erro(p.error); });
   return promessa(pedido).then(banco => {

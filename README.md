@@ -77,11 +77,23 @@ No aparelho já conectado, *Ajustes › Conectar outro aparelho* copia um link. 
 | Drive, `Divã/Dados do aplicativo/` | Cadastros, sessões, anotações, avisos e notas. Não edite à mão |
 | Drive, `Divã/Cópias de segurança/` | Uma cópia completa dos dados por semana. As antigas podem ser apagadas |
 | Google Agenda, `Divã · Sessões` | Sessões. Arrastar ou apagar um evento ali muda a sessão no app |
+| Agenda do paciente | Só se os convites estiverem ligados no cadastro dele: data, hora e local ou link |
 | Cada aparelho | Cópia completa de tudo, menos dos documentos já enviados |
 
 **Recuperar algo excluído:** baixe do Drive a cópia de segurança mais recente e escolha esse arquivo em *Ajustes › Recuperar de uma cópia*. Volta só o que foi excluído depois da cópia; o que continua no app não muda. Documentos excluídos ficam 30 dias na lixeira do Drive e são restaurados por lá.
 
 **Alteração em dois aparelhos ao mesmo tempo:** o app junta campo por campo. Anotação clínica nunca é descartada: as duas versões ficam no texto.
+
+## Convites para o paciente
+
+No cadastro do paciente, *Atendimento › Enviar convites para a agenda do paciente*. Vem desligado; combine antes com ele, porque outras pessoas podem ver a agenda dele.
+
+- O horário fixo vira um evento recorrente, com um convite só. Sessão avulsa é um convite à parte.
+- O título é neutro ("Sessão - Maria S.") e segue *Ajustes › Nome do paciente na agenda*. Anotações, valor e falta não aparecem.
+- Remarcar ou cancelar uma sessão avisa o paciente por e-mail. Trocar dia, hora ou frequência do horário fixo encerra a série e envia outro convite.
+- Se ele recusar, a sessão continua marcada e o app mostra "Paciente recusou".
+- O convite sai da conta Google dela, e o paciente pode ver esse e-mail.
+- Na Google Agenda, "este evento", "este e os seguintes" e "todos os eventos" também valem no app. Os dois últimos mudam o horário fixo.
 
 ## Segurança
 
@@ -114,6 +126,6 @@ Sem etapa de compilação e sem dependências para instalar. `npm test` precisa 
 | `app/js/sincronia.js`, `google.js` | Google Drive, Google Agenda e login |
 | `app/js/telas/` | Telas, com Preact e htm (cópia em `app/js/vendor/`) |
 | `app/sw.js` | Funcionamento sem internet. Arquivo novo em `app/` precisa entrar na lista dele; um teste confere |
-| `test/google-falso.js` | Imitação do Google usada nos testes |
+| `test/google-falso.js`, `aparelho.js` | Imitação do Google e aparelhos em memória usados nos testes |
 
 Em `localhost` o modo sem internet fica desligado, para as alterações aparecerem ao recarregar.

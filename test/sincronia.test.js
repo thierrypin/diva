@@ -1,44 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COLECOES, CONFIG_PADRAO } from '../app/js/modelo.js';
+import { CONFIG_PADRAO } from '../app/js/modelo.js';
 import { mesclar } from '../app/js/mescla.js';
-import { criarDados } from '../app/js/dados.js';
 import { criarGoogle } from '../app/js/google.js';
-import { criarSincronia } from '../app/js/sincronia.js';
 import { criarGoogleFalso } from './google-falso.js';
-
-function discoMemoria() {
-  const cols = Object.fromEntries(COLECOES.map(c => [c, new Map()])), local = new Map(), arquivos = new Map();
-  const por = (m, k, v) => v === undefined ? m.delete(k) : m.set(k, structuredClone(v));
-  return {
-    tudo: async c => structuredClone([...cols[c].values()]),
-    gravar: async (c, rs) => rs.forEach(r => por(cols[c], r.id, r)),
-    local: async k => structuredClone(local.get(k)),
-    gravarLocal: async (k, v) => { por(local, k, v); },
-    arquivo: async id => arquivos.get(id),
-    idsArquivos: async () => [...arquivos.keys()],
-    gravarArquivo: async (id, b) => { b === undefined ? arquivos.delete(id) : arquivos.set(id, b); },
-  };
-}
-
-// Um aparelho (celular, computador) ligado à conta falsa. O relógio só anda quando o teste manda.
-async function aparelho(conta, tempo, disco = discoMemoria()) {
-  if (conta && !await disco.local('google')) await disco.gravarLocal('google', { clientId: 'c', clientSecret: 's', refreshToken: conta.refreshToken });
-  const dados = await criarDados(disco, { relogio: () => tempo.agora });
-  const google = await criarGoogle(disco, { buscar: conta.buscar, esperar: async () => {} });
-  const sinc = criarSincronia({ dados, disco, google, relogio: () => tempo.agora, fuso: 'America/Sao_Paulo' });
-  return {
-    dados, disco, google, sinc,
-    async sincronizar() { await sinc.sincronizar(); assert.equal(sinc.estado.erro, null); },
-  };
-}
-const novoTempo = () => ({ agora: new Date('2026-12-28T09:00').getTime(), passa(min = 1) { this.agora += min * 6e4; } });
-const maria = (extra = {}) => ({
-  id: 'maria', nome: 'Maria da Silva', situacao: 'ativo', preco: 180, modalidade: 'online',
-  horarios: [{ id: 'hmaria', dia: 1, hora: '14:00', cada: 1, desde: '2026-12-28' }], ...extra,
-});
-const daAgenda = conta => [...[...conta.agendas.values()].at(-1).eventos.values()];
-const confirmados = conta => daAgenda(conta).filter(e => e.status !== 'cancelled');
+import { aparelho, confirmados, daAgenda, discoMemoria, maria, novoTempo } from './aparelho.js';
 
 async function doisAparelhos() {
   const conta = criarGoogleFalso(), tempo = novoTempo();
@@ -304,10 +270,10 @@ test('agenda apagada no Google é recriada com as sessões', async () => {
 
 test('posição vencida da agenda (410) recomeça a leitura', async () => {
   const { conta, pc } = await doisAparelhos();
-  const salvo = await pc.disco.local('agenda');
-  await pc.disco.gravarLocal('agenda', { ...salvo, syncToken: 'velho' });
+  const salvo = await pc.disco.local('posicaoAgenda');
+  await pc.disco.gravarLocal('posicaoAgenda', { ...salvo, syncToken: 'velho' });
   await pc.sincronizar();
-  assert.match((await pc.disco.local('agenda')).syncToken, /^v\d+$/);
+  assert.match((await pc.disco.local('posicaoAgenda')).syncToken, /^v\d+$/);
   assert.equal(confirmados(conta).length, 9);
 });
 

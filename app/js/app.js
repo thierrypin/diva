@@ -2,7 +2,7 @@
 import { abrirDisco, criarDados } from './dados.js';
 import { criarGoogle } from './google.js';
 import { criarSincronia } from './sincronia.js';
-import { dataLonga, efetiva, hora, linkWhatsApp, preencher, primeiroNome, somaMinutos, agora } from './modelo.js';
+import { dataLonga, efetiva, emailConvidado, hora, linkWhatsApp, preencher, primeiroNome, serieDaSessao, somaMinutos, agora } from './modelo.js';
 
 export let disco, dados, google, sinc;
 
@@ -18,7 +18,8 @@ export const enderecoDoApp = () => location.origin + location.pathname.replace(/
 // Sessão com os valores do cadastro aplicados e o paciente junto.
 export function completa(s) {
   const paciente = dados.pega('pacientes', s.pacienteId);
-  return { ...efetiva(s, paciente, dados.config()), paciente };
+  const recusada = s.recusada ?? serieDaSessao(dados.lista('series'), s.id)?.recusada;
+  return { ...efetiva(s, paciente, dados.config()), paciente, recusada: !!recusada && !!emailConvidado(paciente) };
 }
 
 export const sessoes = (filtro = () => true) => dados.lista('sessoes').filter(filtro).map(completa)

@@ -60,6 +60,27 @@ test('quinzenal mantém a paridade a partir da primeira data', () => {
   assert.equal(criar[0].inicio, '2026-12-02T08:00');
 });
 
+test('horário fixo com último dia', () => {
+  const p = paciente({ horarios: [{ id: 'h1', dia: 1, hora: '14:00', cada: 1, desde: '2026-12-01', ate: '2027-01-11' }] });
+  assert.equal(m.planejarSessoes([p], new Map(), '2026-12-28T09:00').criar.at(-1).inicio, '2027-01-11T14:00');
+});
+
+test('séries: uma por horário fixo, só para quem recebe convites', () => {
+  const p = paciente({ convidar: true, email: 'maria@x.com' }), agora = '2026-12-28T15:00', series = [];
+  assert.deepEqual(m.planejarSeries([{ ...p, convidar: false }], [], new Map(), agora).desejadas, []);
+  const { desejadas: [r] } = m.planejarSeries([p], series, new Map(), agora);
+  assert.equal(r.inicio, '2027-01-04T14:00', 'a de hoje já passou');
+  assert.deepEqual(m.planejarSeries([p], [r], new Map(), '2027-02-01T09:00'), { desejadas: [r], encerrar: [] }, 'continua a mesma com o tempo');
+  const tarde = { ...p, horarios: [{ ...p.horarios[0], hora: '16:00' }] }, plano = m.planejarSeries([tarde], [r], new Map(), agora);
+  assert.deepEqual(plano.encerrar, [r]);
+  assert.notEqual(plano.desejadas[0].id, r.id);
+  assert.equal(m.ocorrenciaNaSerie(r, 'h120270111'), '2027-01-11T14:00');
+  assert.equal(m.ocorrenciaNaSerie(r, 'h120261228'), null);
+  assert.equal(m.ocorrenciaNaSerie({ ...r, cada: 2 }, 'h120270111'), null);
+  assert.equal(m.ultimoDia(r, '2027-01-18T13:59'), '2027-01-11');
+  assert.equal(m.ultimoDia(r, '2027-01-04T13:59'), null);
+});
+
 test('sessão existente não é recriada, nem a cancelada, nem a excluída à mão', () => {
   const plano0 = m.planejarSessoes([paciente()], new Map(), '2026-12-28T09:00').criar;
   plano0[5].status = 'cancelada';
@@ -116,7 +137,11 @@ test('evento da agenda respeita privacidade e link fixo', () => {
   const s = { id: 's', inicio: '2026-12-28T23:30', status: 'agendada' };
   const cfg = { ...m.CONFIG_PADRAO, endereco: 'Rua A, 1' };
   assert.deepEqual(m.eventoDaSessao(s, paciente(), cfg),
-    { titulo: 'Maria S.', inicio: '2026-12-28T23:30', fim: '2026-12-29T00:20', local: 'Rua A, 1', meet: false });
+    { titulo: 'Maria S.', inicio: '2026-12-28T23:30', fim: '2026-12-29T00:20', local: 'Rua A, 1', meet: false, convidado: null });
+  const convidada = paciente({ convidar: true, email: ' maria@x.com ' });
+  const ev = m.eventoDaSessao({ ...s, status: 'falta' }, convidada, cfg);
+  assert.equal(ev.titulo, 'Sessão - Maria S.', 'o paciente não vê a falta');
+  assert.equal(m.convidadoNa(m.assinatura(ev)), 'maria@x.com');
   assert.equal(m.eventoDaSessao(s, paciente({ modalidade: 'online' }), cfg).meet, true);
   assert.equal(m.eventoDaSessao(s, paciente({ modalidade: 'online', linkFixo: 'https://x' }), cfg).meet, false);
   assert.equal(m.eventoDaSessao({ ...s, status: 'cancelada' }, paciente(), cfg), null);

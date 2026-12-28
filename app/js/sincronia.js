@@ -8,7 +8,10 @@
 //
 // Cada sincronização baixa o que mudou, junta registro a registro (mescla.js) e só então envia. Se dois aparelhos
 // enviarem no mesmo instante, o que ficou de fora é percebido e reenviado na sincronização seguinte.
-import { COLECOES, TIPOS_DOCUMENTO, assinatura, diasEntre, efetiva, eventoDaSessao, hoje, minutosEntre, somaDias } from './modelo.js';
+import {
+  COLECOES, TIPOS_DOCUMENTO, agora, assinatura, convidadoNa, diaSemana, diasEntre, efetiva, emailConvidado, eventoDaSessao, hoje, hora,
+  minutosEntre, ocorrenciaNaSerie, planejarSeries, serieDaSessao, somaDias, ultimoDia,
+} from './modelo.js';
 import { igual, pendente, semBase } from './mescla.js';
 
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -197,15 +200,33 @@ export function criarSincronia({ dados, disco, google, relogio = Date.now, fuso 
   }
 
   // ---------- agenda ----------
+  //
+  // Sessão comum: um evento próprio, com o id da sessão. A assinatura do que foi enviado fica em `evento`.
+  // Sessão de uma série (ver modelo.js): uma ocorrência do evento recorrente. Enquanto segue o padrão da série não guarda
+  // nada; quando difere, `ocorrencia` = { serie, id, evento } diz o que foi enviado para aquela ocorrência.
 
   const evento = s => eventoDaSessao(s, dados.pega('pacientes', s.pacienteId), dados.config());
+  const agoraMesmo = () => agora(new Date(relogio()));
+  const caminho = (agenda, id) => `${AGENDAS}/${encodeURIComponent(agenda.id)}/events${id ? `/${encodeURIComponent(id)}` : ''}`;
+  const serieDe = s => serieDaSessao(dados.lista('series'), s.id);
+  const mudaramDeLado = e => [404, 410].includes(e.status);
+
+  // A Google Agenda usa instantes com fuso; o app, o horário local do consultório.
+  const local = (instante, zona) => new Intl.DateTimeFormat('sv-SE', { timeZone: zona, dateStyle: 'short', timeStyle: 'short' })
+    .format(new Date(instante)).replace(' ', 'T');
+  function instanteUTC(inicio, zona) {
+    const palpite = Date.parse(`${inicio}Z`);
+    return new Date(2 * palpite - Date.parse(`${local(palpite, zona)}Z`)).toISOString().replace(/[-:]|\.\d+/g, '');
+  }
 
   async function agendaDoApp() {
     const { agendaId, fuso: fusoSalvo } = dados.config();
     if (agendaId) return { id: agendaId, fuso: fusoSalvo };
     const { id } = await g('POST', AGENDAS, { json: { summary: 'Divã · Sessões', timeZone: fuso } });
     // Agenda nova está vazia: todas as sessões precisam ser colocadas nela.
-    for (const s of [...dados.mapa('sessoes').values()]) if (s.evento) await dados.salvar('sessoes', { id: s.id, evento: null, link: null });
+    for (const s of [...dados.mapa('sessoes').values()])
+      if (s.evento || s.ocorrencia || s.link) await dados.salvar('sessoes', { id: s.id, evento: null, ocorrencia: null, link: null });
+    for (const r of dados.lista('series')) await dados.salvar('series', { id: r.id, fim: r.inicio });
     await dados.salvarConfig({ agendaId: id, fuso });
     return { id, fuso };
   }
@@ -215,14 +236,15 @@ export function criarSincronia({ dados, disco, google, relogio = Date.now, fuso 
       const eventos = [];
       let r = {};
       do {
-        r = await g('GET', `${AGENDAS}/${encodeURIComponent(agenda.id)}/events`, { query: {
-          maxResults: 2500, singleEvents: true, showDeleted: true, timeZone: agenda.fuso, ...filtro, pageToken: r.nextPageToken,
+        // Sem singleEvents: vêm as séries e só as ocorrências alteradas, não cada repetição.
+        r = await g('GET', caminho(agenda), { query: {
+          maxResults: 2500, showDeleted: true, timeZone: agenda.fuso, ...filtro, pageToken: r.nextPageToken,
         } });
         eventos.push(...r.items ?? []);
       } while (r.nextPageToken);
       return { eventos, posicao: { id: agenda.id, syncToken: r.nextSyncToken } };
     }
-    const salvo = await disco.local('agenda');
+    const salvo = await disco.local('posicaoAgenda');
     if (salvo?.id === agenda.id && salvo.syncToken) {
       try {
         return await ler({ syncToken: salvo.syncToken }); // só o que mudou desde a última leitura
@@ -233,59 +255,257 @@ export function criarSincronia({ dados, disco, google, relogio = Date.now, fuso 
     return ler({ timeMin: `${somaDias(diaAtual(), -60)}T00:00:00Z` });
   }
 
-  // Mudanças feitas por ela direto na Google Agenda (arrastar ou apagar um evento) voltam para o app.
-  async function aplicarMudancasDaAgenda(eventos) {
+  // ----- da Google Agenda para o app -----
+
+  const recusou = e => e.attendees?.find(a => !a.organizer)?.responseStatus === 'declined';
+
+  // O que está na ocorrência, até onde o app sabe, e o link dela.
+  function situacaoNaSerie(r, s) {
+    if (s.ocorrencia?.serie === r.id) return { enviado: s.ocorrencia.evento, link: s.link };
+    const padrao = evento({ pacienteId: r.pacienteId, inicio: ocorrenciaNaSerie(r, s.id), status: 'agendada' });
+    return { enviado: assinatura(padrao), link: padrao?.meet ? r.link : null };
+  }
+
+  // Mudanças feitas por ela direto na Google Agenda (arrastar ou apagar um evento) voltam para o app, e também a resposta do paciente.
+  async function aplicarMudancasDaAgenda(eventos, zona) {
+    let mudou = false;
+    for (const e of eventos) if (!e.recurringEventId && await aplicarNaSerie(e, zona)) mudou = true;
+    if (mudou) await dados.atualizarSessoes();
     for (const e of eventos) {
-      const s = dados.pega('sessoes', e.id);
-      if (!s) continue;
-      const semPendencia = igual(s.evento, assinatura(evento(s)));
-      if (e.status === 'cancelled') {
-        if (semPendencia && s.status === 'agendada') await dados.salvar('sessoes', { id: s.id, status: 'cancelada', evento: null });
-        continue;
-      }
-      if (!e.start?.dateTime) continue;
-      const atual = efetiva(s, dados.pega('pacientes', s.pacienteId), dados.config());
-      const inicio = e.start.dateTime.slice(0, 16);
-      const duracao = minutosEntre(inicio, e.end.dateTime.slice(0, 16));
-      const mudancas = {};
-      if (semPendencia && s.evento) {
-        if (inicio !== s.inicio) Object.assign(mudancas, { inicio, movida: true });
-        if (duracao !== atual.duracao) mudancas.duracao = duracao;
-        if (Object.keys(mudancas).length) mudancas.evento = assinatura(evento({ ...s, ...mudancas }));
-      }
-      if (e.hangoutLink && e.hangoutLink !== s.link && evento(s)?.meet) mudancas.link = e.hangoutLink;
-      if (Object.keys(mudancas).length) await dados.salvar('sessoes', { id: s.id, ...mudancas });
+      if (e.recurringEventId) await aplicarNaOcorrencia(e, zona);
+      else await aplicarNaSessao(dados.pega('sessoes', e.id), e);
     }
   }
 
-  async function enviarSessao(agenda, s) {
-    const eventos = `${AGENDAS}/${encodeURIComponent(agenda.id)}/events`;
-    const ev = evento(s);
-    if (!ev) {
-      try {
-        await g('DELETE', `${eventos}/${s.id}`);
-      } catch (e) {
-        if (e.status !== 404 && e.status !== 410) throw e;
-      }
-      return dados.salvar('sessoes', { id: s.id, evento: null });
+  async function aplicarNaOcorrencia(e, zona) {
+    const r = dados.pega('series', e.recurringEventId);
+    if (!r || !e.originalStartTime?.dateTime) return;
+    const original = local(e.originalStartTime.dateTime, zona), id = r.horarioId + original.slice(0, 10).replaceAll('-', '');
+    if (ocorrenciaNaSerie(r, id) !== original || serieDe({ id })?.id !== r.id) return;
+    // Pode ser uma ocorrência distante, cuja sessão ainda não foi gerada.
+    const s = dados.mapa('sessoes').get(id) ?? { id, pacienteId: r.pacienteId, horarioId: r.horarioId, inicio: original, status: 'agendada' };
+    if (!s.excluido) await aplicarNaSessao(s, e, r);
+  }
+
+  async function aplicarNaSessao(s, e, r) {
+    if (!s) return;
+    const enviado = r ? situacaoNaSerie(r, s).enviado : s.evento;
+    const semPendencia = igual(enviado, assinatura(evento(s)));
+    const guardar = sig => r ? { ocorrencia: { serie: r.id, id: e.id, evento: sig } } : { evento: sig };
+    // Sessão distante ainda não gerada: grava inteira.
+    const salvar = m => dados.salvar('sessoes', dados.pega('sessoes', s.id) ? { id: s.id, ...m } : { ...s, ...m });
+    if (e.status === 'cancelled') {
+      if (semPendencia && s.status === 'agendada') await salvar({ status: 'cancelada', ...guardar(null) });
+      return;
     }
+    if (!e.start?.dateTime) return;
+    const atual = efetiva(s, dados.pega('pacientes', s.pacienteId), dados.config());
+    const inicio = e.start.dateTime.slice(0, 16);
+    const duracao = minutosEntre(inicio, e.end.dateTime.slice(0, 16));
+    const mudancas = {};
+    if (semPendencia && enviado) {
+      if (inicio !== s.inicio) Object.assign(mudancas, { inicio, movida: true });
+      if (duracao !== atual.duracao) mudancas.duracao = duracao;
+      if (Object.keys(mudancas).length) Object.assign(mudancas, guardar(assinatura(evento({ ...s, ...mudancas }))));
+    }
+    const linkAtual = r ? situacaoNaSerie(r, s).link : s.link;
+    if (e.hangoutLink && e.hangoutLink !== linkAtual && evento(s)?.meet) Object.assign(mudancas, { link: e.hangoutLink }, r && !mudancas.ocorrencia && guardar(enviado));
+    if (recusou(e) !== !!(s.recusada ?? r?.recusada)) mudancas.recusada = recusou(e);
+    if (Object.keys(mudancas).length) await salvar(mudancas);
+  }
+
+  // Evento recorrente alterado por ela com "todos os eventos" ou "este e os seguintes". Devolve se mexeu nos horários fixos.
+  async function aplicarNaSerie(e, zona) {
+    const r = dados.pega('series', e.id), horarioId = r?.horarioId ?? e.extendedProperties?.private?.horario;
+    const p = horarioId && dados.lista('pacientes').find(x => x.horarios?.some(h => h.id === horarioId));
+    if (!p || r?.fim) return false;
+    const h = p.horarios.find(x => x.id === horarioId);
+    const trocar = novos => dados.salvar('pacientes', { id: p.id, horarios: p.horarios.flatMap(x => x.id === h.id ? novos : [x]) });
+
+    if (r) { // só se não houver mudança do app ainda por enviar, que prevalece
+      const { desejadas } = planejarSeries([p], dados.lista('series'), dados.mapa('sessoes'), agoraMesmo());
+      const desejada = desejadas.find(d => d.id === r.id);
+      if (!desejada || assinaturaDaSerie(desejada) !== r.evento) return false;
+    }
+    if (e.status === 'cancelled') {
+      if (!r) return false;
+      const ate = somaDias(diaAtual(), -1);
+      await dados.salvar('series', { id: r.id, fim: agoraMesmo() });
+      await trocar(h.desde > ate ? [] : [{ ...h, ate }]);
+      return true;
+    }
+    if (!e.start?.dateTime || !e.recurrence) return false;
+
+    const inicio = e.start.dateTime.slice(0, 16), dia = inicio.slice(0, 10);
+    const semana = { dia: diaSemana(dia), hora: hora(inicio) };
+    const [, limite] = /UNTIL=(\w+)/.exec(e.recurrence.join('\n')) ?? [];
+    const ateDe = serie => {
+      if (!limite) return null;
+      const [, a, m, d, hh = '23', mm = '59'] = /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d))?/.exec(limite);
+      const texto = `${a}-${m}-${d}T${hh}:${mm}`;
+      return ultimoDia(serie, limite.endsWith('Z') ? local(`${texto}Z`, zona) : texto) ?? somaDias(serie.inicio.slice(0, 10), -1);
+    };
+
+    if (!r) {
+      // "Este e os seguintes": o Google encerra a série antiga e cria outra. Aqui, vira outro horário fixo do mesmo paciente.
+      if (!emailConvidado(p)) return false;
+      const novo = { ...h, ...semana, id: `${h.id}r${dia.replaceAll('-', '')}`, desde: dia };
+      if (p.horarios.some(x => x.id === novo.id)) return false;
+      const serie = { id: e.id, pacienteId: p.id, horarioId: novo.id, inicio, cada: +h.cada || 1 };
+      serie.ate = novo.ate = ateDe(serie);
+      await trocar([h, novo]);
+      await dados.salvar('series', { ...serie, link: e.hangoutLink, evento: assinaturaDaSerie(serie) });
+      return true;
+    }
+
+    const serie = { ...r, inicio, ate: ateDe({ ...r, inicio }) };
+    const duracao = minutosEntre(inicio, e.end.dateTime.slice(0, 16));
+    const mudouInicio = inicio !== r.inicio;
+    const mudouAte = serie.ate !== (r.ate && ultimoDia(r, `${r.ate}T23:59`));
+    const mudouDuracao = duracao !== efetiva({}, p, dados.config()).duracao;
+    if (!mudouAte) serie.ate = r.ate;
+    if (mudouInicio || mudouAte)
+      await trocar([{ ...h, ...semana, ate: serie.ate, ...(mudouInicio && { desde: dia > diaAtual() ? dia : diaAlinhado(serie) }) }]);
+    if (mudouDuracao) await dados.salvar('pacientes', { id: p.id, duracao });
+    const link = e.hangoutLink && evento({ pacienteId: p.id, inicio, status: 'agendada' })?.meet ? e.hangoutLink : r.link;
+    await dados.salvar('series', { id: r.id, inicio, ate: serie.ate, link, recusada: recusou(e) || (r.recusada ? false : r.recusada),
+      evento: assinaturaDaSerie(serie) });
+    // As ocorrências alteradas eram relativas ao horário antigo.
+    if (mudouInicio) for (const s of [...dados.mapa('sessoes').values()])
+      if (s.ocorrencia?.serie === r.id) await dados.salvar('sessoes', { id: s.id, ocorrencia: null });
+    return mudouInicio || mudouAte;
+  }
+
+  // Primeiro dia da série de hoje em diante: mantém a alternância das semanas em horário quinzenal.
+  function diaAlinhado(serie) {
+    const passo = 7 * serie.cada, ultimo = ultimoDia(serie, `${diaAtual()}T00:00`);
+    return ultimo ? somaDias(ultimo, passo) : serie.inicio.slice(0, 10);
+  }
+
+  // ----- do app para a Google Agenda -----
+
+  const avisar = (convidado, inicio) => convidado ? { sendUpdates: inicio >= agoraMesmo() ? 'all' : 'none' } : {};
+
+  function corpoDoEvento(agenda, ev, { id, link, antes, convidar = true, recusada }) {
     const corpo = {
       summary: ev.titulo, location: ev.local, status: 'confirmed',
       start: { dateTime: `${ev.inicio}:00`, timeZone: agenda.fuso },
       end: { dateTime: `${ev.fim}:00`, timeZone: agenda.fuso },
       reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }] },
     };
-    if (ev.meet && !s.link) corpo.conferenceData = { createRequest: {
-      requestId: `${s.id}-${relogio()}`, conferenceSolutionKey: { type: 'hangoutsMeet' },
+    if (ev.meet && !link) corpo.conferenceData = { createRequest: {
+      requestId: `${id}-${relogio()}`.slice(-64), conferenceSolutionKey: { type: 'hangoutsMeet' },
     } };
-    if (!ev.meet && s.link) corpo.conferenceData = null;
-    const query = { conferenceDataVersion: 1 };
-    const criar = () => g('POST', eventos, { query, json: { ...corpo, id: s.id } });
-    const alterar = () => g('PATCH', `${eventos}/${s.id}`, { query, json: corpo });
-    const r = s.evento
-      ? await alterar().catch(e => { if (e.status === 404) return criar(); throw e; })
-      : await criar().catch(e => { if (e.status === 409) return alterar(); throw e; }); // já existe: outro aparelho criou, ou foi apagado
-    return dados.salvar('sessoes', { id: s.id, evento: assinatura(ev), link: ev.meet ? r.hangoutLink ?? s.link : null });
+    if (!ev.meet && link) corpo.conferenceData = null;
+    // Reenviar a lista apaga a resposta do paciente: só quando o convidado muda ou, se ele recusou, para perguntar de novo.
+    if (convidar && (ev.convidado !== convidadoNa(antes) || (ev.convidado && recusada)))
+      Object.assign(corpo, { attendees: ev.convidado ? [{ email: ev.convidado }] : [], guestsCanInviteOthers: false,
+        visibility: ev.convidado ? 'private' : 'default' });
+    return corpo;
+  }
+
+  const query = { conferenceDataVersion: 1 };
+
+  // Cria ou altera, conforme o que já existe do outro lado.
+  function gravarEvento(agenda, id, corpo, jaEnviado, aviso) {
+    const criar = () => g('POST', caminho(agenda), { query: { ...query, ...aviso }, json: { ...corpo, id } });
+    const alterar = () => g('PATCH', caminho(agenda, id), { query: { ...query, ...aviso }, json: corpo });
+    return jaEnviado
+      ? alterar().catch(e => { if (e.status === 404) return criar(); throw e; })
+      : criar().catch(e => { if (e.status === 409) return alterar(); throw e; }); // já existe: outro aparelho criou, ou foi apagado
+  }
+  const apagarEvento = (agenda, id, aviso) => g('DELETE', caminho(agenda, id), { query: aviso })
+    .catch(e => { if (!mudaramDeLado(e)) throw e; });
+
+  async function enviarSessao(agenda, s) {
+    const ev = evento(s), aviso = avisar(ev?.convidado ?? convidadoNa(s.evento), s.inicio);
+    if (!ev) {
+      await apagarEvento(agenda, s.id, aviso);
+      return dados.salvar('sessoes', { id: s.id, evento: null });
+    }
+    const daSerie = dados.lista('series').some(r => r.link && r.link === s.link); // saiu de uma série: precisa de link próprio
+    const link = daSerie ? null : s.link;
+    const corpo = corpoDoEvento(agenda, ev, { id: s.id, link, antes: s.evento, convidar: s.inicio >= agoraMesmo(), recusada: s.recusada });
+    const r = await gravarEvento(agenda, s.id, corpo, s.evento, aviso);
+    return dados.salvar('sessoes', { id: s.id, evento: assinatura(ev), ocorrencia: null, link: ev.meet ? r.hangoutLink ?? link : null,
+      ...(corpo.attendees && s.recusada ? { recusada: false } : {}) });
+  }
+
+  // Uma sessão que faz parte de uma série e está diferente do que a série tem naquele dia.
+  async function enviarOcorrencia(agenda, r, s, ids) {
+    if (s.evento) { // antes era um evento próprio
+      await apagarEvento(agenda, s.id, avisar(convidadoNa(s.evento), s.inicio));
+      await dados.salvar('sessoes', { id: s.id, evento: null });
+    }
+    const ev = evento(s), { enviado, link } = situacaoNaSerie(r, s);
+    if (igual(enviado, assinatura(ev))) return dados.salvar('sessoes', { id: s.id, link });
+    const original = ocorrenciaNaSerie(r, s.id);
+    const id = s.ocorrencia?.serie === r.id ? s.ocorrencia.id : (await ids(r)).get(original);
+    const guardar = m => dados.salvar('sessoes', { id: s.id, ocorrencia: { serie: r.id, id: id ?? null, evento: assinatura(ev) }, ...m });
+    if (!id) {
+      if (!ev || r.fim) return guardar(); // a ocorrência não existe mais do outro lado
+      throw Object.assign(new Error(`A sessão de ${original.slice(0, 10)} não foi encontrada na Google Agenda.`), { status: 400 });
+    }
+    const aviso = avisar(ev?.convidado ?? convidadoNa(enviado), s.inicio > original ? s.inicio : original);
+    const futura = s.inicio >= agoraMesmo();
+    const corpo = ev ? corpoDoEvento(agenda, ev, { id, link, antes: enviado, convidar: futura, recusada: s.recusada ?? r.recusada })
+      : { status: 'cancelled' };
+    try {
+      const resposta = await g('PATCH', caminho(agenda, id), { query: { ...query, ...aviso }, json: corpo });
+      return await guardar({ link: ev?.meet ? resposta.hangoutLink ?? link : null, ...(corpo.attendees ? { recusada: false } : {}) });
+    } catch (e) {
+      if (mudaramDeLado(e) && (!ev || r.fim)) return guardar();
+      throw e;
+    }
+  }
+
+  // Ids das ocorrências de uma série, por início original. O formato do id não é documentado, então são consultados.
+  function consultaDeOcorrencias(agenda) {
+    const lidas = new Map();
+    const ler = async r => {
+      const { items = [] } = await g('GET', `${caminho(agenda, r.id)}/instances`, { query: {
+        showDeleted: true, maxResults: 2500, timeZone: agenda.fuso,
+        timeMin: `${somaDias(diaAtual(), -60)}T00:00:00Z`, timeMax: `${somaDias(diaAtual(), 90)}T00:00:00Z`,
+      } }).catch(e => { if (mudaramDeLado(e) && r.fim) return {}; throw e; });
+      return new Map(items.map(e => [local(e.originalStartTime.dateTime, agenda.fuso), e.id]));
+    };
+    return r => {
+      if (!lidas.has(r.id)) lidas.set(r.id, ler(r));
+      return lidas.get(r.id);
+    };
+  }
+
+  const eventoDaSerie = r => evento({ pacienteId: r.pacienteId, inicio: r.inicio, status: 'agendada' });
+  const assinaturaDaSerie = r => assinatura({ ...eventoDaSerie(r), cada: r.cada, ate: r.ate ?? null });
+  const regra = (r, limite) => [`RRULE:FREQ=WEEKLY;INTERVAL=${r.cada}${limite ? `;UNTIL=${limite}` : ''}`];
+
+  async function enviarSerie(agenda, d) {
+    const r = dados.pega('series', d.id), sig = assinaturaDaSerie(d);
+    if (r?.evento === sig && !r.fim) return;
+    const ev = eventoDaSerie(d);
+    const corpo = {
+      ...corpoDoEvento(agenda, ev, { id: d.id, link: r?.link, antes: r?.evento }),
+      recurrence: regra(d, d.ate && instanteUTC(`${d.ate}T23:59`, agenda.fuso)),
+      extendedProperties: { private: { horario: d.horarioId } }, // o Google copia ao dividir a série em duas
+    };
+    const resposta = await gravarEvento(agenda, d.id, corpo, r?.evento, { sendUpdates: 'all' });
+    await dados.salvar('series', { ...d, fim: null, evento: sig, link: ev.meet ? resposta.hangoutLink ?? r?.link : null });
+  }
+
+  async function encerrarSerie(agenda, r) {
+    const momento = agoraMesmo(), aviso = { sendUpdates: 'all' };
+    const manterPassado = r.inicio < momento && dados.pega('pacientes', r.pacienteId);
+    if (manterPassado) await g('PATCH', caminho(agenda, r.id), { query: aviso, json: { recurrence: regra(r, instanteUTC(momento, agenda.fuso)) } })
+      .catch(e => { if (!mudaramDeLado(e)) throw e; });
+    else await apagarEvento(agenda, r.id, aviso);
+    const fim = manterPassado ? momento : r.inicio;
+    // Ocorrência remarcada pode sobreviver ao fim da série.
+    for (const s of [...dados.mapa('sessoes').values()]) {
+      if (s.ocorrencia?.serie !== r.id || ocorrenciaNaSerie({ ...r, fim }, s.id)) continue;
+      if (s.ocorrencia.evento && s.ocorrencia.id) await apagarEvento(agenda, s.ocorrencia.id, aviso);
+      await dados.salvar('sessoes', { id: s.id, ocorrencia: null, link: null, recusada: null });
+    }
+    await dados.salvar('series', { id: r.id, fim });
   }
 
   async function sincronizarAgenda() {
@@ -298,17 +518,34 @@ export function criarSincronia({ dados, disco, google, relogio = Date.now, fuso 
       agenda = await agendaDoApp();
       leitura = await lerAgenda(agenda);
     }
-    await aplicarMudancasDaAgenda(leitura.eventos);
-    await disco.gravarLocal('agenda', leitura.posicao);
+    await aplicarMudancasDaAgenda(leitura.eventos, agenda.fuso);
+    await disco.gravarLocal('posicaoAgenda', leitura.posicao);
 
-    const desde = somaDias(diaAtual(), -30);
-    const fila = [...dados.mapa('sessoes').values()]
-      .filter(s => s.inicio >= desde && !igual(s.evento, assinatura(evento(s))))
-      .sort((a, b) => a.inicio.localeCompare(b.inicio));
     const erros = [];
+    // 400 é problema de um evento só: segue com os outros. Qualquer outro erro interrompe.
+    const tentar = async f => { if (erros.every(e => e.status === 400)) await f().catch(e => erros.push(e)); };
+
+    const { desejadas, encerrar } = planejarSeries(dados.lista('pacientes'), dados.lista('series'), dados.mapa('sessoes'), agoraMesmo());
+    const parados = new Set(); // sem a série certa, as sessões do paciente sairiam como eventos soltos: ficam para a próxima vez
+    for (const [r, f] of [...encerrar.map(r => [r, encerrarSerie]), ...desejadas.map(d => [d, enviarSerie])]) {
+      const antes = erros.length;
+      await tentar(() => f(agenda, r));
+      if (erros.length > antes) parados.add(r.pacienteId);
+    }
+    if (erros.some(e => e.status !== 400)) throw erros.find(e => e.status !== 400);
+
+    const desde = somaDias(diaAtual(), -30), ids = consultaDeOcorrencias(agenda);
+    const pendencia = s => {
+      const r = serieDe(s), ev = assinatura(evento(s));
+      if (!r) return !igual(s.evento, ev) && (() => enviarSessao(agenda, s));
+      const { enviado, link } = situacaoNaSerie(r, s);
+      const mudou = s.evento || !igual(enviado, ev) || (ev && !igual(s.link, link));
+      return mudou && (() => enviarOcorrencia(agenda, r, s, ids));
+    };
+    const fila = [...dados.mapa('sessoes').values()].filter(s => s.inicio >= desde && !parados.has(s.pacienteId))
+      .sort((a, b) => a.inicio.localeCompare(b.inicio)).map(pendencia).filter(Boolean);
     await Promise.all(Array.from({ length: 4 }, async () => {
-      // 400 é problema de uma sessão só: segue com as outras. Qualquer outro erro interrompe.
-      while (fila.length && erros.every(e => e.status === 400)) await enviarSessao(agenda, fila.shift()).catch(e => erros.push(e));
+      while (fila.length && erros.every(e => e.status === 400)) await tentar(fila.shift());
     }));
     if (erros.length) throw erros[0];
   }

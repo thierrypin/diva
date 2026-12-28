@@ -59,6 +59,7 @@ export function Cartao({ s, comData, semNome, conflito }) {
           <small>
             <${Icone} n=${s.modalidade} t="14" />${MODALIDADES[s.modalidade]}
             ${s.status !== 'agendada' && html`<em>${STATUS[s.status]}</em>`}
+            ${s.recusada && s.status === 'agendada' && html`<em class="conflito">Paciente recusou</em>`}
             ${conflito && s.status !== 'cancelada' && html`<em class="conflito">Conflito de horário</em>`}
           </small>
         </span>
@@ -89,6 +90,7 @@ export function Sessao({ id }) {
     <p class="subtitulo">${dataLonga(s.inicio)}, ${hora(s.inicio)} às ${hora(somaMinutos(s.inicio, s.duracao))}</p>
     <${Segmentos} rotulo="Situação da sessão" opcoes=${STATUS} valor=${s.status} aoEscolher=${k => registrar(s, k)} />
     ${nota && html`<p class="dica">Incluída na <a href="#/nota/${nota.id}">nota de ${mesLongo(nota.mes)}</a>.</p>`}
+    ${s.recusada && s.status === 'agendada' && html`<${Alerta}>O paciente recusou o convite desta sessão na agenda dele. Aqui ela continua marcada: confirme com ele e, se for o caso, remarque ou cancele.<//>`}
     ${s.status === 'agendada' && html`<${Contato} s=${s} />`}
     <${Anotacoes} key=${id} s=${registro} />
     <${Detalhes} key=${JSON.stringify(paraForm(s))} s=${s} registro=${registro} />

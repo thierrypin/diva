@@ -134,9 +134,10 @@ input::placeholder { color: var(--suave); opacity: .7; }
 .marcar { display: flex; align-items: center; gap: 12px; padding: 10px 0; cursor: pointer; }
 .marcar input { width: 20px; height: 20px; min-height: 0; margin: 0; flex: none; accent-color: var(--verde); }
 .horario { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: end; padding-bottom: 14px; border-bottom: 1px solid var(--linha); }
+.marcar .dica { display: block; }
 .horario .so-icone { justify-self: end; grid-column: 2; }
 @media (min-width: 640px) {
-  .horario { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
+  .horario { grid-template-columns: repeat(5, minmax(0, 1fr)) auto; }
   .horario .so-icone { grid-column: auto; }
 }
 .filtros select { width: auto; flex: 0 1 auto; background: var(--papel); }

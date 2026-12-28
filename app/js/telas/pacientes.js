@@ -6,7 +6,7 @@ import {
 } from '../modelo.js';
 import { Cartao } from './agenda.js';
 
-const horariosDe = p => (p.horarios ?? []).map(h => `${DIAS_SEMANA[h.dia]} ${h.hora}${+h.cada === 2 ? ' (quinzenal)' : ''}`).join(', ');
+const horariosDe = p => (p.horarios ?? []).filter(h => !h.ate || h.ate >= hoje()).map(h => `${DIAS_SEMANA[h.dia]} ${h.hora}${+h.cada === 2 ? ' (quinzenal)' : ''}`).join(', ');
 const semAcento = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 export function Pacientes() {
@@ -134,6 +134,7 @@ function Horarios({ f }) {
         <${Campo} rotulo="Frequência"><select value=${h.cada} onInput=${e => mudar(h.id, { cada: +e.target.value })}>
           <option value="1">Toda semana</option><option value="2">A cada 2 semanas</option></select><//>
         <${Campo} rotulo="A partir de"><input type="date" required min="2000-01-01" value=${h.desde} onInput=${e => mudar(h.id, { desde: e.target.value })} /><//>
+        <${Campo} rotulo="Até (opcional)"><input type="date" value=${h.ate ?? ''} onInput=${e => mudar(h.id, { ate: e.target.value || null })} /><//>
         <button type="button" class="so-icone" aria-label="Remover horário" onClick=${() => f.mudar({ horarios: f.v.horarios.filter(x => x.id !== h.id) })}><${Icone} n="lixeira" /></button>
       </div>`)}
     <button type="button" class="botao" onClick=${() => f.mudar({ horarios: [...f.v.horarios, { id: novoId(12), dia: 1, hora: '', cada: 1, desde: hoje() }] })}>
@@ -162,7 +163,7 @@ function Cadastro({ p }) {
     e.preventDefault();
     const id = p?.id ?? novoId();
     const novo = { ...(p ? f.mudancas : v), id };
-    const converter = { nome: t => t.trim(), preco: t => lerValor(t) ?? 0, duracao: t => +t || null, cpf: soDocumento, pagadorDocumento: soDocumento };
+    const converter = { nome: t => t.trim(), email: t => t.trim(), preco: t => lerValor(t) ?? 0, duracao: t => +t || null, cpf: soDocumento, pagadorDocumento: soDocumento };
     for (const k in converter) if (k in novo) novo[k] = converter[k](novo[k]);
     if (novo.horarios || novo.situacao) novo.horarios = ajustarHorarios(p, { ...p, ...novo }, hoje());
     f.salvo();
@@ -190,7 +191,7 @@ function Cadastro({ p }) {
           <${Campo} rotulo="Situação"><select ...${f.liga('situacao')}><${Opcoes} de=${SITUACOES} /></select><//>
           <${Campo} rotulo="WhatsApp para avisos" erro=${v.telefone && !telefoneInternacional(v.telefone) && 'Inclua o DDD'}>
             <input type="tel" autocomplete="off" placeholder="(11) 98765-4321" ...${f.liga('telefone')} /><//>
-          <${Campo} rotulo="E-mail"><input type="email" autocomplete="off" ...${f.liga('email')} /><//>
+          <${Campo} rotulo="E-mail"><input type="email" required=${!!v.convidar} autocomplete="off" ...${f.liga('email')} /><//>
           <${Campo} rotulo="CPF" erro=${documentoErrado(v.cpf)}><input inputmode="numeric" autocomplete="off" ...${f.liga('cpf')} /><//>
           <${Campo} rotulo="Nascimento"><input type="date" ...${f.liga('nascimento')} /><//>
           <${Campo} rotulo="Responsável ou emergência"><input autocomplete="off" ...${f.liga('contatoNome')} /><//>
@@ -208,6 +209,10 @@ function Cadastro({ p }) {
           ${v.modalidade === 'online' && html`<${Campo} rotulo="Link fixo de atendimento" classe="larga" dica="Vazio: um link novo do Google Meet para cada sessão">
             <input type="url" placeholder="https://" ...${f.liga('linkFixo')} /><//>`}
         </div>
+        <label class="marcar">
+          <input type="checkbox" checked=${!!v.convidar} onChange=${e => f.mudar({ convidar: e.target.checked })} />
+          <span>Enviar convites para a agenda do paciente
+            <small class="dica">Vão para o e-mail do cadastro, com data, hora e local ou link. Remarcações e cancelamentos também avisam o paciente. Combine antes: outras pessoas podem ver a agenda dele.</small></span></label>
         <${Horarios} f=${f} />
       </section>
 
