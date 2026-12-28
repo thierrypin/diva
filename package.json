@@ -1,0 +1,10 @@
+{
+  "name": "diva",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "start": "python3 -m http.server 8000 --bind localhost --directory app"
+  }
+}

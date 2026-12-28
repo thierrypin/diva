@@ -1,0 +1,107 @@
+# Divã
+
+Aplicativo para o consultório de uma psicóloga: pacientes, sessões, documentos, avisos por WhatsApp e notas fiscais. Funciona no Android, no Windows e no Linux, com ou sem internet. Os dados ficam no aparelho e no Google Drive dela; não há servidor nem mensalidade.
+
+## Experimentar
+
+Precisa de Python 3 e de um navegador:
+
+```bash
+npm start        # ou: python3 -m http.server 8000 --bind localhost --directory app
+```
+
+Abra <http://localhost:8000>. Sem conta Google conectada, tudo fica só naquele navegador.
+
+## Colocar em uso
+
+### 1. Publicar
+
+O app é a pasta `app/`, só com arquivos estáticos. O código não contém dados de pacientes nem senhas, então o repositório pode ser público.
+
+1. Crie um repositório público no GitHub e envie este projeto para a branch `main`.
+2. Em *Settings › Pages*, escolha *Source: GitHub Actions*.
+3. Na aba *Actions*, rode *Publicar* de novo se a primeira execução falhou por ter vindo antes do passo 2.
+
+O endereço será `https://USUARIO.github.io/REPOSITORIO/`.
+
+> **Atenção:** todos os sites publicados em `USUARIO.github.io` compartilham o armazenamento do navegador. Se você já publica outros projetos ali, crie uma organização gratuita no GitHub só para o Divã.
+
+Outra hospedagem HTTPS também serve. Nesse caso, a cada publicação troque `__VERSAO__` em `app/sw.js` por um texto novo; sem isso, os aparelhos continuam na versão antiga.
+
+### 2. Criar o acesso ao Google
+
+Faça uma vez só, **com a conta Google dela aberta no navegador**. No modo pessoal, só a conta que cria o acesso consegue usá-lo.
+
+1. Abra <https://console.cloud.google.com/auth/overview/personal>.
+2. Em *Application type*, escolha *Web application*.
+3. Em *Authorized redirect URIs*, coloque o endereço publicado, com a barra no final. O app mostra o endereço exato em *Ajustes*. Para testar também no seu computador, acrescente `http://localhost:8000/`.
+4. Aceite os termos e clique em *Continue*. Copie o *Client ID* e o *Client secret*: o segundo só aparece essa vez.
+5. No mesmo projeto, ative as duas APIs: [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) e [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com).
+
+Todos os aparelhos dela usam esses mesmos dois códigos. Não crie outro projeto depois: o Google só mostra ao app os arquivos criados pelo projeto original.
+
+**Para testar antes com outra conta:** faça este passo nela, com pacientes inventados. O endereço publicado serve para as duas contas, mas o acesso não: na conta dela, repita o passo do zero. Se as duas forem usadas no mesmo navegador, o app pede confirmação e apaga a cópia local da primeira, para não misturar os dados. Para limpar a conta de teste, apague a pasta `Divã` no Drive, a agenda `Divã · Sessões` e o projeto no Google Cloud.
+
+### 3. Conectar
+
+1. No endereço publicado, abra *Ajustes*, cole os dois códigos e toque em *Conectar com o Google*.
+2. Na tela do Google, marque as **duas** permissões (Drive e Agenda).
+3. De volta ao app, preencha *Consultório* e *Nota fiscal*.
+
+### 4. Instalar
+
+- **Android:** no Chrome, menu ⋮ › *Adicionar à tela inicial* › *Instalar*.
+- **Windows e Linux:** no Chrome ou no Edge, ícone de instalar no canto direito da barra de endereço.
+
+### 5. Outros aparelhos
+
+No aparelho já conectado, *Ajustes › Conectar outro aparelho* copia um link. Abra esse link no outro aparelho e toque em *Conectar com o Google*. O link contém o Client secret; sozinho ele não abre os dados, porque ainda exige entrar na conta dela, mas apague a mensagem depois de usar.
+
+## Onde ficam os dados
+
+| Lugar | O que guarda |
+| --- | --- |
+| Drive, `Divã/Pacientes/<nome>/` | Documentos de cada paciente, que também abrem direto no Drive |
+| Drive, `Divã/Dados do aplicativo/` | Cadastros, sessões, anotações, avisos e notas. Não edite à mão |
+| Drive, `Divã/Cópias de segurança/` | Uma cópia completa dos dados por semana. As antigas podem ser apagadas |
+| Google Agenda, `Divã · Sessões` | Sessões. Arrastar ou apagar um evento ali muda a sessão no app |
+| Cada aparelho | Cópia completa de tudo, menos dos documentos já enviados |
+
+**Recuperar algo excluído:** baixe do Drive a cópia de segurança mais recente e escolha esse arquivo em *Ajustes › Recuperar de uma cópia*. Volta só o que foi excluído depois da cópia; o que continua no app não muda. Documentos excluídos ficam 30 dias na lixeira do Drive e são restaurados por lá.
+
+**Alteração em dois aparelhos ao mesmo tempo:** o app junta campo por campo. Anotação clínica nunca é descartada: as duas versões ficam no texto.
+
+## Segurança
+
+São dados de saúde, sigilosos. O mínimo recomendado:
+
+- Verificação em duas etapas na conta Google dela.
+- Senha ou biometria para desbloquear o celular e o computador, e disco criptografado no computador. A cópia local não tem senha própria.
+- Aparelho perdido: apague-o à distância, no Android em <https://android.com/find>. Depois, em <https://myaccount.google.com/connections>, remova o acesso do app e reconecte os outros aparelhos.
+
+Ao remover o acesso, o Google pode deixar de mostrar ao app os arquivos antigos. Nesse caso, ele cria outra pasta `Divã` e outra agenda e reenvia tudo a partir de um aparelho que ainda tenha os dados. Não apague a pasta antiga: os documentos continuam nela. Se nenhum aparelho tiver os dados, baixe os arquivos de `Dados do aplicativo` e escolha todos em *Ajustes › Recuperar de uma cópia*.
+
+O app só enxerga os arquivos e a agenda que ele mesmo criou. O resto do Drive e da Agenda dela continua invisível para ele.
+
+## Limites conhecidos
+
+- **Nota fiscal:** o app prepara a nota e mostra os campos na ordem do [Emissor Nacional](https://www.nfse.gov.br/EmissorNacional), para copiar com um toque; a emissão é feita lá. Emitir sozinho exigiria certificado digital e-CNPJ e um servidor, ou um serviço pago. Se o município dela usa outro emissor, os campos são quase os mesmos.
+- **Códigos fiscais:** os valores que já vêm em *Ajustes* (serviço 04.16.01 e NBS 1.2301.98.00) precisam ser confirmados com a contabilidade, assim como CST, cClassTrib e indicador da operação, pedidos a partir de 2027.
+- **WhatsApp:** o app abre cada conversa com a mensagem pronta e ela toca em enviar. Disparo automático só com a API oficial, que é paga e exige servidor; robôs não oficiais podem levar ao bloqueio do número.
+- **Feriados:** só os nacionais. Estaduais e municipais são digitados no aviso.
+
+## Desenvolvimento
+
+Sem etapa de compilação e sem dependências para instalar. `npm test` precisa do Node 22 ou mais novo.
+
+| Arquivo | Papel |
+| --- | --- |
+| `app/js/modelo.js` | Regras do consultório: datas, horários fixos, notas, mensagens |
+| `app/js/dados.js` | Dados em memória e no navegador (IndexedDB) |
+| `app/js/mescla.js` | Junção das versões de dois aparelhos |
+| `app/js/sincronia.js`, `google.js` | Google Drive, Google Agenda e login |
+| `app/js/telas/` | Telas, com Preact e htm (cópia em `app/js/vendor/`) |
+| `app/sw.js` | Funcionamento sem internet. Arquivo novo em `app/` precisa entrar na lista dele; um teste confere |
+| `test/google-falso.js` | Imitação do Google usada nos testes |
+
+Em `localhost` o modo sem internet fica desligado, para as alterações aparecerem ao recarregar.

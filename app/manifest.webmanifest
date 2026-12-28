@@ -1,0 +1,21 @@
+{
+  "name": "Divã",
+  "short_name": "Divã",
+  "description": "Pacientes, sessões, avisos e notas do consultório",
+  "lang": "pt-BR",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef2ef",
+  "theme_color": "#1f5e4e",
+  "icons": [
+    { "src": "icones/icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icones/icone-recorte.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Nova sessão", "url": "./#/nova-sessao" },
+    { "name": "Notas do mês", "url": "./#/notas" }
+  ]
+}
