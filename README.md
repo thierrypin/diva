@@ -20,7 +20,7 @@ O app é a pasta `app/`, só com arquivos estáticos. O código não contém dad
 
 1. Crie um repositório público no GitHub e envie este projeto para a branch `main`.
 2. Em *Settings › Pages*, escolha *Source: GitHub Actions*.
-3. Na aba *Actions*, rode *Publicar* de novo se a primeira execução falhou por ter vindo antes do passo 2.
+3. Se a primeira execução falhou por ter vindo antes do passo 2, abra-a na aba *Actions* e use *Re-run jobs*, no canto superior direito.
 
 O endereço será `https://USUARIO.github.io/REPOSITORIO/`.
 
