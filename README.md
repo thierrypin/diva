@@ -32,11 +32,22 @@ Outra hospedagem HTTPS também serve. Nesse caso, a cada publicação troque `__
 
 Faça uma vez só, **com a conta Google dela aberta no navegador**. No modo pessoal, só a conta que cria o acesso consegue usá-lo.
 
+O objetivo deste passo é obter dois códigos, que identificam o app perante o Google e serão colados no Divã no passo 3:
+
+- **Client ID** (*ID do cliente*): termina em `.apps.googleusercontent.com`.
+- **Client secret** (*Chave secreta do cliente*): funciona como uma senha. Não o publique nem o envie a outras pessoas.
+
+O console do Google pode aparecer em português ou em inglês.
+
 1. Abra <https://console.cloud.google.com/auth/overview/personal>.
 2. Em *Application type*, escolha *Web application*.
 3. Em *Authorized redirect URIs*, coloque o endereço publicado, com a barra no final. O app mostra o endereço exato em *Ajustes*. Para testar também no seu computador, acrescente `http://localhost:8000/`.
-4. Aceite os termos e clique em *Continue*. Copie o *Client ID* e o *Client secret*: o segundo só aparece essa vez.
-5. No mesmo projeto, ative as duas APIs: [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) e [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com).
+4. Aceite os termos e clique em *Continue*. O Google mostra os dois códigos: copie ambos e guarde-os em lugar seguro. O *Client secret* só aparece inteiro essa vez.
+5. Abra cada um destes links e clique no botão de ativar: [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) e [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com). Antes de clicar, confira no seletor do topo da página se o projeto é o mesmo dos passos anteriores.
+
+**O que o passo 5 faz:** só permite que esse projeto use os serviços Drive e Agenda. Não há nada para selecionar, e nenhum dado é liberado. O acesso aos dados é autorizado no passo 3, na tela de login do Google, e vale só para os arquivos e a agenda do próprio app.
+
+**Se você perdeu os códigos:** abra <https://console.cloud.google.com/auth/clients> e clique no item do app. O *Client ID* está nessa página. O *Client secret* aparece censurado (`****`) e não dá para recuperá-lo: adicione uma chave secreta nova ali mesmo e copie-a na hora.
 
 Todos os aparelhos dela usam esses mesmos dois códigos. Não crie outro projeto depois: o Google só mostra ao app os arquivos criados pelo projeto original.
 
@@ -44,9 +55,10 @@ Todos os aparelhos dela usam esses mesmos dois códigos. Não crie outro projeto
 
 ### 3. Conectar
 
-1. No endereço publicado, abra *Ajustes*, cole os dois códigos e toque em *Conectar com o Google*.
+1. No endereço publicado, abra *Ajustes*, cole o *Client ID* e o *Client secret* obtidos no passo 2 nos campos de mesmo nome e toque em *Conectar com o Google*.
 2. Na tela do Google, marque as **duas** permissões (Drive e Agenda).
-3. De volta ao app, preencha *Consultório* e *Nota fiscal*.
+3. Para conferir, abra o [Google Agenda](https://calendar.google.com) com a mesma conta: a agenda `Divã · Sessões` deve aparecer na lista. Se não aparecer, confira se as duas APIs do passo 2 foram ativadas no projeto certo.
+4. De volta ao app, preencha *Consultório* e *Nota fiscal*.
 
 ### 4. Instalar
 
