@@ -96,7 +96,7 @@ main > form { gap: 16px; }
 .botao.grande { justify-self: stretch; min-height: 56px; font-size: 1.05rem; }
 .botao:disabled { opacity: .5; cursor: default; filter: none; }
 .escondido { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; pointer-events: none; } /* invisível, mas alcançável pelo teclado */
-.botao:has(input:focus-visible) { outline: 2px solid var(--verde); outline-offset: 2px; }
+.botao:has(input:focus-visible), .so-icone:has(input:focus-visible) { outline: 2px solid var(--verde); outline-offset: 2px; }
 .so-icone {
   display: inline-grid; place-items: center; width: 42px; height: 42px; flex: none; border: 0; border-radius: var(--raio);
   background: none; color: var(--suave); cursor: pointer;
@@ -239,6 +239,9 @@ input::placeholder { color: var(--suave); opacity: .7; }
 .copiaveis small { color: var(--suave); }
 .copiaveis span { grid-row: 2; overflow-wrap: anywhere; }
 .copiaveis .icone { grid-area: 1 / 2 / 3 / 3; color: var(--suave); }
+
+.campos { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 6px 16px; font-size: .9rem; color: var(--suave); }
+.campos code { color: var(--tinta); }
 
 /* ---------- mensagens ---------- */
 

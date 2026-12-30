@@ -3,6 +3,7 @@
 // No Drive:
 //   Divã/Dados do aplicativo/cadastros.json         pacientes, notas, avisos, lista de documentos, ajustes
 //   Divã/Dados do aplicativo/sessoes-AAAA-MM.json   sessões, um arquivo por mês
+//   Divã/Dados do aplicativo/modelos.json           tipos e modelos de documentos: à parte porque são grandes e mudam pouco
 //   Divã/Pacientes/<nome>/...                       documentos, que também podem ser abertos direto no Drive
 //   Divã/Pacientes/<nome>/Prontuário AAAA - <nome>  Google Docs com tudo daquele ano, para ler sem o app
 //   Divã/Cópias de segurança/AAAA-MM-DD.json        cópia completa semanal, que o app nunca mais altera
@@ -10,8 +11,8 @@
 // Cada sincronização baixa o que mudou, junta registro a registro (mescla.js) e só então envia. Se dois aparelhos
 // enviarem no mesmo instante, o que ficou de fora é percebido e reenviado na sincronização seguinte.
 import {
-  COLECOES, TIPOS_DOCUMENTO, agora, assinatura, convidadoNa, diaSemana, diasEntre, efetiva, emailConvidado, eventoDaSessao, hoje, hora,
-  minutosEntre, ocorrenciaNaSerie, planejarSeries, serieDaSessao, somaDias, ultimoDia,
+  COLECOES, agora, assinatura, convidadoNa, diaSemana, diasEntre, efetiva, emailConvidado, eventoDaSessao, hoje, hora,
+  minutosEntre, nomeDoTipo, ocorrenciaNaSerie, planejarSeries, serieDaSessao, somaDias, ultimoDia,
 } from './modelo.js';
 import { igual, pendente, semBase } from './mescla.js';
 import { prontuarios } from './prontuario.js';
@@ -22,7 +23,8 @@ const AGENDAS = 'https://www.googleapis.com/calendar/v3/calendars';
 const PASTA = 'application/vnd.google-apps.folder';
 const FORMATO = 1; // versão do conteúdo dos arquivos de dados
 
-const arquivoDe = (c, id) => c === 'sessoes' ? `sessoes-${id.slice(-8, -4)}-${id.slice(-4, -2)}.json` : 'cadastros.json';
+const arquivoDe = (c, id) => c === 'sessoes' ? `sessoes-${id.slice(-8, -4)}-${id.slice(-4, -2)}.json`
+  : c === 'modelos' ? 'modelos.json' : 'cadastros.json';
 
 export function criarSincronia({ dados, disco, google, relogio = Date.now, fuso = Intl.DateTimeFormat().resolvedOptions().timeZone,
   exclusivo = f => f() }) {
@@ -172,6 +174,8 @@ export function criarSincronia({ dados, disco, google, relogio = Date.now, fuso 
     return id;
   }
 
+  const todosModelos = () => [...dados.mapa('modelos').values()];
+
   async function sincronizarDocumentos(pastas) {
     for (const id of await disco.idsArquivos()) {
       const d = dados.pega('documentos', id);
@@ -180,7 +184,7 @@ export function criarSincronia({ dados, disco, google, relogio = Date.now, fuso 
         let { driveId } = d;
         if (!driveId) {
           const pasta = await pastaDoPaciente(pastas, d.pacienteId);
-          const nome = d.tipo === 'outro' ? d.nome : `${TIPOS_DOCUMENTO[d.tipo]} - ${d.nome}`;
+          const nome = d.tipo === 'outro' ? d.nome : `${nomeDoTipo(d.tipo, todosModelos())} - ${d.nome}`;
           driveId = (await g('POST', DRIVE, { query: { fields: 'id' }, json: { name: nome, parents: [pasta] } })).id;
           await dados.salvar('documentos', { id, driveId });
         }
@@ -227,7 +231,7 @@ export function criarSincronia({ dados, disco, google, relogio = Date.now, fuso 
   async function enviarProntuarios(pastas, pacienteId) {
     const paciente = () => dados.pega('pacientes', pacienteId);
     if (!paciente()) return; // excluído enquanto os outros eram enviados
-    const colecoes = { sessoes: dados.lista('sessoes'), documentos: dados.lista('documentos'), notas: dados.lista('notas') };
+    const colecoes = { sessoes: dados.lista('sessoes'), documentos: dados.lista('documentos'), notas: dados.lista('notas'), modelos: todosModelos() };
     for (const { ano, nome, html, chave } of prontuarios(paciente(), colecoes, dados.config(), agoraMesmo())) {
       const novo = await resumo(chave), atual = paciente()?.prontuarios?.[ano];
       if (atual?.resumo === novo) continue;
@@ -637,12 +641,19 @@ export function criarSincronia({ dados, disco, google, relogio = Date.now, fuso 
     },
     temPendencias: () => COLECOES.some(c => [...dados.mapa(c).values()].some(pendente)),
 
-    // Documento novo do Google Docs, já dentro da pasta do paciente.
-    async criarDocumentoGoogle(pacienteId, nome) {
+    // Documento novo do Google Docs, já dentro da pasta do paciente. `modelo`: .docx que o Google converte; sem ele, abre em branco.
+    async criarDocumentoGoogle(pacienteId, nome, modelo) {
       const pasta = await pastaDoPaciente(await acharPastas(), pacienteId);
-      return (await g('POST', DRIVE, { query: { fields: 'id' }, json: {
+      const { id } = await g('POST', DRIVE, { query: { fields: 'id' }, json: {
         name: nome, parents: [pasta], mimeType: 'application/vnd.google-apps.document',
-      } })).id;
+      } });
+      if (modelo) try {
+        await g('PATCH', `${ENVIO}/${id}`, { query: { uploadType: 'media', fields: 'id' }, corpo: modelo });
+      } catch (e) {
+        await g('PATCH', `${DRIVE}/${id}`, { json: { trashed: true } }).catch(() => {}); // não deixa um documento em branco para trás
+        throw e;
+      }
+      return id;
     },
   };
 }

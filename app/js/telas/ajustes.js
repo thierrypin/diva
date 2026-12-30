@@ -16,6 +16,10 @@ export function Ajustes() {
   return html`
     <${Cabecalho} titulo="Ajustes" />
     <${ContaGoogle} />
+    <section class="cartao"><h2>Modelos de documentos</h2>
+      <p>Anamnese, contrato, relatório, laudo e outros. Troque os que vêm prontos pelos seus ou crie tipos novos.</p>
+      <a class="botao" href="#/modelos"><${Icone} n="documento" />Ver modelos</a>
+    </section>
     <form onSubmit=${salvar}>
       <section class="cartao"><h2>Consultório</h2>
         <div class="grade">

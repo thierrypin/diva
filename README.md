@@ -75,7 +75,7 @@ No aparelho já conectado, *Ajustes › Conectar outro aparelho* copia um link. 
 | --- | --- |
 | Drive, `Divã/Pacientes/<nome>/` | Documentos de cada paciente, que também abrem direto no Drive |
 | Drive, `Divã/Pacientes/<nome>/Prontuário <ano>` | Cadastro, sessões, anotações, lista de documentos e notas daquele ano, em Google Docs |
-| Drive, `Divã/Dados do aplicativo/` | Cadastros, sessões, anotações, avisos e notas. Não edite à mão |
+| Drive, `Divã/Dados do aplicativo/` | Cadastros, sessões, anotações, avisos, notas e modelos de documentos. Não edite à mão |
 | Drive, `Divã/Cópias de segurança/` | Uma cópia completa dos dados por semana. As antigas podem ser apagadas |
 | Google Agenda, `Divã · Sessões` | Sessões. Arrastar ou apagar um evento ali muda a sessão no app |
 | Agenda do paciente | Só se os convites estiverem ligados no cadastro dele: data, hora e local ou link |
@@ -88,6 +88,18 @@ No aparelho já conectado, *Ajustes › Conectar outro aparelho* copia um link. 
 **Recuperar algo excluído:** baixe do Drive a cópia de segurança mais recente e escolha esse arquivo em *Ajustes › Recuperar de uma cópia*. Volta só o que foi excluído depois da cópia; o que continua no app não muda. Documentos excluídos ficam 30 dias na lixeira do Drive e são restaurados por lá.
 
 **Alteração em dois aparelhos ao mesmo tempo:** o app junta campo por campo. Anotação clínica nunca é descartada: as duas versões ficam no texto.
+
+## Modelos de documentos
+
+Em *Ajustes › Modelos de documentos*. Já vêm prontos: anamnese, contrato, declaração, atestado, relatório, laudo, encaminhamento e protocolo de entrega. Todos podem ser trocados.
+
+- **Usar:** na aba *Documentos* do paciente, escolha o tipo. *Escrever no Google Docs* abre o modelo já com os dados do cadastro. *Baixar modelo* traz o mesmo arquivo em `.docx`, para editar no computador e devolver com *Enviar arquivo*.
+- **Trocar:** baixe o modelo, edite, salve como `.docx` (até 2 MB) e envie de volta na tela de modelos. A seta de desfazer volta ao original.
+- **Criar um tipo:** dê um nome e, se quiser, envie um modelo. Sem modelo, o Google Docs abre em branco.
+- **Campos:** textos como `{paciente}` e `{data}` são preenchidos pelo app. A lista está na tela de modelos. O que falta no cadastro vira um espaço em branco sublinhado.
+- **Textos entre colchetes** nos modelos originais são orientações: substitua ou apague antes de entregar o documento.
+
+Declaração, atestado, relatório e laudo seguem a estrutura da Resolução CFP nº 6/2019. Confira se ela continua em vigor, e peça a um advogado para revisar o contrato.
 
 ## Convites para o paciente
 
@@ -130,6 +142,7 @@ Sem etapa de compilação e sem dependências para instalar. `npm test` precisa 
 | `app/js/mescla.js` | Junção das versões de dois aparelhos |
 | `app/js/sincronia.js`, `google.js` | Google Drive, Google Agenda e login |
 | `app/js/prontuario.js` | Texto do prontuário anual de cada paciente |
+| `app/js/docx.js`, `app/modelos/` | Preenchimento dos modelos `.docx` e os modelos originais |
 | `app/js/telas/` | Telas, com Preact e htm (cópia em `app/js/vendor/`) |
 | `app/sw.js` | Funcionamento sem internet. Arquivo novo em `app/` precisa entrar na lista dele; um teste confere |
 | `test/google-falso.js`, `aparelho.js` | Imitação do Google e aparelhos em memória usados nos testes |

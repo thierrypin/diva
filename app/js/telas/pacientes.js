@@ -1,8 +1,8 @@
-import { Abas, Cabecalho, Campo, Externo, Icone, Opcoes, Vazio, html, linkDrive, recado, useForm, useState } from '../ui.js';
-import { anexar, dados, disco, excluirDocumento, excluirPaciente, google, pacientes, sessoes, sinc } from '../app.js';
+import { Abas, Cabecalho, Campo, Externo, Icone, Opcoes, Vazio, baixarArquivo, html, linkDrive, recado, useForm, useState } from '../ui.js';
+import { anexar, dados, disco, excluirDocumento, excluirPaciente, google, modeloPreenchido, pacientes, sessoes, sinc } from '../app.js';
 import {
-  DIAS_SEMANA, MODALIDADES, SITUACOES, TIPOS_DOCUMENTO, agora, ajustarHorarios, dataCheia, documentoValido, formatarDocumento, hoje,
-  lerValor, linkWhatsApp, novoId, numero, reais, soDocumento, telefoneInternacional,
+  DIAS_SEMANA, MODALIDADES, SITUACOES, agora, ajustarHorarios, dataCheia, documentoValido, formatarDocumento, hoje,
+  lerValor, linkWhatsApp, nomeDoTipo, novoId, numero, reais, soDocumento, telefoneInternacional, temOriginal, tiposDeDocumento,
 } from '../modelo.js';
 import { Cartao } from './agenda.js';
 
@@ -67,20 +67,19 @@ function Historico({ p }) {
 const tamanho = n => n >= 1e6 ? `${numero(n / 1e6)} MB` : `${Math.max(1, Math.round(n / 1e3))} kB`;
 
 export function ListaDocumentos({ documentos }) {
+  const modelos = [...dados.mapa('modelos').values()];
   // Ainda não está no Drive: baixa a cópia deste aparelho. Não abre no navegador porque um arquivo
   // recebido de terceiros (HTML, por exemplo) rodaria no mesmo endereço do app, com acesso aos dados.
   const baixar = async d => {
     const blob = await disco.arquivo(d.id);
     if (!blob) return recado('O arquivo ainda está no outro aparelho. Abra o app nele para concluir o envio.');
-    const url = URL.createObjectURL(blob);
-    Object.assign(document.createElement('a'), { href: url, download: d.nome }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 60e3);
+    baixarArquivo(blob, d.nome);
   };
   const excluir = d => confirm(`Excluir "${d.nome}"? Se já estiver no Drive, vai para a lixeira e pode ser recuperado por 30 dias.`) && excluirDocumento(d);
   return html`<ul class="lista">${documentos.map(d => html`
     <li key=${d.id} class="documento">
       <${Icone} n="documento" />
-      <span class="quem"><b>${d.nome}</b><small>${[TIPOS_DOCUMENTO[d.tipo], dataCheia(hoje(new Date(d.criadoEm))),
+      <span class="quem"><b>${d.nome}</b><small>${[nomeDoTipo(d.tipo, modelos), dataCheia(hoje(new Date(d.criadoEm))),
         d.tamanho && tamanho(d.tamanho), !d.enviado && 'aguardando envio para o Drive'].filter(Boolean).join(' · ')}</small></span>
       ${d.enviado ? html`<${Externo} class="so-icone" href=${linkDrive(d.driveId)} aria-label="Abrir ${d.nome}"><${Icone} n="abrir" /><//>`
         : html`<button class="so-icone" onClick=${() => baixar(d)} aria-label="Baixar ${d.nome}"><${Icone} n="baixar" /></button>`}
@@ -97,26 +96,38 @@ function Documentos({ p }) {
   const [tipo, setTipo] = useState('anamnese');
   const [criando, setCriando] = useState(false);
   const documentos = dados.lista('documentos').filter(d => d.pacienteId === p.id).sort((a, b) => b.criadoEm - a.criadoEm);
+  const tipos = tiposDeDocumento(dados.lista('modelos')), escolhido = tipo in tipos ? tipo : 'outro';
+  const comModelo = temOriginal(escolhido) || !!dados.pega('modelos', escolhido)?.arquivo;
+  const nome = `${tipos[escolhido]} - ${p.nome} - ${dataCheia(hoje()).replaceAll('/', '-')}`;
+  async function baixarModelo() {
+    try {
+      baixarArquivo(await modeloPreenchido(escolhido, p), `${nome}.docx`);
+    } catch (e) {
+      recado(`Não foi possível baixar o modelo: ${e.message}`);
+    }
+  }
   async function criarNoDocs() {
     if (!google.conectado()) return recado('Para criar no Google Docs, conecte a conta Google em Ajustes.');
     setCriando(true);
     try {
-      const nome = `${TIPOS_DOCUMENTO[tipo]} - ${p.nome} - ${dataCheia(hoje()).replaceAll('/', '-')}`;
-      const driveId = await sinc.criarDocumentoGoogle(p.id, nome);
-      await dados.salvar('documentos', { id: crypto.randomUUID(), pacienteId: p.id, tipo, nome, criadoEm: Date.now(), driveId, enviado: true });
-      window.open(linkDrive(driveId), '_blank');
+      const driveId = await sinc.criarDocumentoGoogle(p.id, nome, await modeloPreenchido(escolhido, p));
+      await dados.salvar('documentos', { id: crypto.randomUUID(), pacienteId: p.id, tipo: escolhido, nome, criadoEm: Date.now(), driveId, enviado: true });
+      const abrir = () => window.open(linkDrive(driveId), '_blank');
+      if (!abrir()) recado('Documento criado.', { acao: 'Abrir', aoClicar: abrir }); // a criação demorou e o navegador barrou a janela
     } catch (e) {
       recado(`Não foi possível criar o documento: ${e.message}`);
     }
     setCriando(false);
   }
-  const { nota, ...tipos } = TIPOS_DOCUMENTO; // notas fiscais são anexadas na tela da nota
   return html`
     <div class="filtros">
-      <select aria-label="Tipo do documento" value=${tipo} onInput=${e => setTipo(e.target.value)}><${Opcoes} de=${tipos} /></select>
-      <${BotaoArquivo} aoEscolher=${a => anexar(p.id, tipo, a)}>Enviar arquivo<//>
+      <select aria-label="Tipo do documento" value=${escolhido} onInput=${e => setTipo(e.target.value)}><${Opcoes} de=${tipos} /></select>
+      <${BotaoArquivo} aoEscolher=${a => anexar(p.id, escolhido, a)}>Enviar arquivo<//>
       <button class="botao" disabled=${criando} onClick=${criarNoDocs}><${Icone} n="editar" />${criando ? 'Criando…' : 'Escrever no Google Docs'}</button>
+      ${comModelo && html`<button class="botao" onClick=${baixarModelo}><${Icone} n="baixar" />Baixar modelo</button>`}
     </div>
+    <p class="dica">${comModelo ? 'O modelo já vem com os dados do cadastro. Para escrever no computador, baixe o modelo e depois use "Enviar arquivo".'
+      : 'Este tipo não tem modelo: o Google Docs abre em branco.'} <a href="#/modelos">Modelos de documentos</a></p>
     ${documentos.length ? html`<${ListaDocumentos} documentos=${documentos} />`
       : html`<${Vazio}>Anamnese, relatórios e outros arquivos ficam aqui e na pasta do paciente no Google Drive.<//>`}`;
 }

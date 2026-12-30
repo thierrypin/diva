@@ -2,7 +2,8 @@
 import { abrirDisco, criarDados } from './dados.js';
 import { criarGoogle } from './google.js';
 import { criarSincronia } from './sincronia.js';
-import { dataLonga, efetiva, emailConvidado, hora, linkWhatsApp, preencher, primeiroNome, serieDaSessao, somaMinutos, agora } from './modelo.js';
+import { conferirDocx, deTexto, paraTexto, preencherDocx } from './docx.js';
+import { camposDoModelo, dataLonga, efetiva, emailConvidado, hoje, hora, linkWhatsApp, preencher, primeiroNome, serieDaSessao, somaMinutos, agora, temOriginal } from './modelo.js';
 
 export let disco, dados, google, sinc;
 
@@ -50,6 +51,29 @@ export async function anexar(pacienteId, tipo, arquivos, extras = {}) {
     await disco.gravarArquivo(id, a); // primeiro o conteúdo: o registro nunca aponta para um arquivo que não existe
     await dados.salvar('documentos', { id, pacienteId, tipo, nome: a.name, tamanho: a.size, criadoEm: Date.now(), ...extras });
   }
+}
+
+// ---------- modelos de documentos ----------
+
+// O modelo dela ou, se não houver, o original. null: tipo sem modelo.
+export async function arquivoDoModelo(tipo) {
+  const meu = dados.pega('modelos', tipo)?.arquivo;
+  if (meu) return deTexto(meu.conteudo);
+  if (!temOriginal(tipo)) return null;
+  const r = await fetch(`modelos/${tipo}.docx`);
+  if (!r.ok) throw new Error('Não foi possível abrir o modelo original.');
+  return r.blob();
+}
+
+export async function modeloPreenchido(tipo, paciente) {
+  const modelo = await arquivoDoModelo(tipo);
+  return modelo && preencherDocx(modelo, camposDoModelo(paciente, dados.config(), hoje()));
+}
+
+export async function guardarModelo(tipo, arquivo) {
+  if (arquivo.size > 2e6) throw new Error('O modelo pode ter até 2 MB. Diminua as imagens e tente de novo.');
+  await conferirDocx(arquivo);
+  await dados.salvar('modelos', { id: tipo, arquivo: { nome: arquivo.name, conteudo: await paraTexto(arquivo) } });
 }
 
 export async function excluirDocumento(d) {

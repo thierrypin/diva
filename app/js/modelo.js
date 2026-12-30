@@ -4,12 +4,15 @@
 //   dia    = 'AAAA-MM-DD'
 //   inicio = 'AAAA-MM-DDTHH:MM'
 
-export const COLECOES = ['pacientes', 'sessoes', 'series', 'documentos', 'notas', 'avisos', 'config'];
+export const COLECOES = ['pacientes', 'sessoes', 'series', 'documentos', 'notas', 'avisos', 'config', 'modelos'];
 
 export const STATUS = { agendada: 'Agendada', realizada: 'Realizada', falta: 'Falta', cancelada: 'Cancelada' };
 export const SITUACOES = { ativo: 'Em atendimento', pausado: 'Pausado', encerrado: 'Encerrado' };
 export const MODALIDADES = { presencial: 'Presencial', online: 'Online' };
-export const TIPOS_DOCUMENTO = { anamnese: 'Anamnese', relatorio: 'Relatório', nota: 'Nota fiscal', outro: 'Outro' };
+export const TIPOS_DOCUMENTO = {
+  anamnese: 'Anamnese', contrato: 'Contrato', declaracao: 'Declaração', atestado: 'Atestado', relatorio: 'Relatório', laudo: 'Laudo',
+  encaminhamento: 'Encaminhamento', protocolo: 'Protocolo de entrega', nota: 'Nota fiscal', outro: 'Outro',
+};
 export const DIAS_SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
 export const CONFIG_PADRAO = {
@@ -55,6 +58,7 @@ const formato = opcoes => {
 };
 export const dataCurta = formato({ day: '2-digit', month: '2-digit' });
 export const dataCheia = formato({ day: '2-digit', month: '2-digit', year: 'numeric' });
+export const dataExtenso = formato({ day: 'numeric', month: 'long', year: 'numeric' });
 export const dataLonga = formato({ weekday: 'long', day: 'numeric', month: 'long' });
 const mesAno = formato({ month: 'long', year: 'numeric' });
 export const mesLongo = mes => mesAno(`${mes}-01`);
@@ -313,6 +317,43 @@ export function formatarDocumento(s) {
   if (d.length === 11) return d.replace(/(...)(...)(...)(..)/, '$1.$2.$3-$4');
   if (d.length === 14) return d.replace(/(..)(...)(...)(....)(..)/, '$1.$2.$3/$4-$5');
   return s ?? '';
+}
+
+// ---------- modelos de documentos ----------
+//
+// Um registro em `modelos` é um tipo criado por ela ({ id, nome, arquivo }) ou o modelo dela para um tipo que já vem no app
+// (id = chave de TIPOS_DOCUMENTO). `arquivo` = { nome, conteudo }. Sem ele, vale o original de app/modelos/, se houver.
+
+export const temOriginal = tipo => Object.hasOwn(TIPOS_DOCUMENTO, tipo) && !['nota', 'outro'].includes(tipo);
+
+// Tipos para escolher em um documento novo. Nota fiscal fica de fora: é anexada na tela da nota.
+export function tiposDeDocumento(modelos) {
+  const { nota, outro, ...fixos } = TIPOS_DOCUMENTO;
+  const criados = modelos.filter(m => !m.excluido && m.nome && !Object.hasOwn(TIPOS_DOCUMENTO, m.id)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return { ...fixos, ...Object.fromEntries(criados.map(m => [m.id, m.nome])), outro };
+}
+
+// `modelos` com os excluídos junto: documento antigo continua com o nome do tipo.
+export const nomeDoTipo = (tipo, modelos = []) => TIPOS_DOCUMENTO[tipo] ?? modelos.find(m => m.id === tipo)?.nome ?? 'Documento';
+
+export const CAMPOS_MODELO = {
+  paciente: 'nome completo', cpf: 'CPF do paciente', nascimento: 'data de nascimento', idade: 'idade em anos', telefone: 'telefone do paciente',
+  email: 'e-mail do paciente', endereco: 'endereço do paciente', responsavel: 'responsável ou emergência', telefone_responsavel: 'telefone do contato',
+  modalidade: 'presencial ou online', valor: 'valor da sessão', duracao: 'duração da sessão, em minutos',
+  profissional: 'seu nome profissional', crp: 'seu CRP', endereco_consultorio: 'endereço de atendimento', municipio: 'município da prestação', data: 'data de hoje, por extenso',
+};
+
+export const enderecoDe = p => [p.logradouro, p.numero, p.complemento, p.bairro, p.cidade, p.uf, p.cep].filter(Boolean).join(', ');
+
+export function camposDoModelo(p, config, dia) {
+  const idade = p.nascimento && +dia.slice(0, 4) - +p.nascimento.slice(0, 4) - (dia.slice(5) < p.nascimento.slice(5) ? 1 : 0);
+  const valores = {
+    paciente: p.nome, cpf: formatarDocumento(p.cpf), nascimento: p.nascimento && dataCheia(p.nascimento), idade, telefone: p.telefone,
+    email: p.email, endereco: enderecoDe(p), responsavel: p.contatoNome, telefone_responsavel: p.contatoTelefone,
+    modalidade: MODALIDADES[p.modalidade]?.toLowerCase(), valor: p.preco ? reais(p.preco) : '', duracao: p.duracao || config.duracao,
+    profissional: config.profissional, crp: config.crp, endereco_consultorio: config.endereco, municipio: config.municipio, data: dataExtenso(dia),
+  };
+  return Object.fromEntries(Object.keys(CAMPOS_MODELO).map(k => [k, String(valores[k] ?? '').trim() || '__________']));
 }
 
 // ---------- nota fiscal ----------

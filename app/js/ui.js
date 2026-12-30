@@ -90,6 +90,12 @@ export async function copiar(texto, oQue = 'Copiado') {
 
 // ---------- diversos ----------
 
+export function baixarArquivo(blob, nome) {
+  const url = URL.createObjectURL(blob);
+  Object.assign(document.createElement('a'), { href: url, download: nome }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60e3);
+}
+
 export const Vazio = ({ children }) => html`<p class="vazio">${children}</p>`;
 export const Alerta = ({ children }) => html`<div class="alerta"><${Icone} n="alerta" /><div>${children}</div></div>`;
 export const linkDrive = id => `https://drive.google.com/open?id=${id}&authuser=${encodeURIComponent(google.credenciais().email ?? '')}`;

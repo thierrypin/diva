@@ -91,7 +91,7 @@ export async function criarDados(disco, { relogio = Date.now, canal } = {}) {
 // Banco do navegador. `local` guarda o que é só deste aparelho (credenciais, posição da sincronização)
 // e `arquivos`, os documentos que ainda não subiram para o Drive.
 export function abrirDisco(nome = 'diva') {
-  const pedido = indexedDB.open(nome, 2);
+  const pedido = indexedDB.open(nome, 3);
   pedido.onupgradeneeded = () => {
     const criar = (nome, opcoes) => pedido.result.objectStoreNames.contains(nome) || pedido.result.createObjectStore(nome, opcoes);
     for (const c of COLECOES) criar(c, { keyPath: 'id' });

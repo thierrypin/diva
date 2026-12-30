@@ -4,9 +4,11 @@ const CACHE = 'diva-__VERSAO__';
 const ARQUIVOS = [
   './', 'estilo.css', 'manifest.webmanifest',
   'icones/icone.svg', 'icones/icone-192.png', 'icones/icone-512.png', 'icones/icone-recorte.png',
-  'js/principal.js', 'js/app.js', 'js/dados.js', 'js/google.js', 'js/icones.js', 'js/mescla.js', 'js/modelo.js', 'js/prontuario.js', 'js/sincronia.js', 'js/ui.js',
-  'js/telas/agenda.js', 'js/telas/ajustes.js', 'js/telas/avisos.js', 'js/telas/notas.js', 'js/telas/pacientes.js',
+  'js/principal.js', 'js/app.js', 'js/dados.js', 'js/docx.js', 'js/google.js', 'js/icones.js', 'js/mescla.js', 'js/modelo.js', 'js/prontuario.js', 'js/sincronia.js', 'js/ui.js',
+  'js/telas/agenda.js', 'js/telas/ajustes.js', 'js/telas/avisos.js', 'js/telas/modelos.js', 'js/telas/notas.js', 'js/telas/pacientes.js',
   'js/vendor/preact.js',
+  'modelos/anamnese.docx', 'modelos/atestado.docx', 'modelos/contrato.docx', 'modelos/declaracao.docx',
+  'modelos/encaminhamento.docx', 'modelos/laudo.docx', 'modelos/protocolo.docx', 'modelos/relatorio.docx',
 ];
 
 self.addEventListener('install', e => e.waitUntil(

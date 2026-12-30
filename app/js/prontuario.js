@@ -1,7 +1,7 @@
 // Prontuário legível sem o app: um documento por paciente e por ano, em HTML, que o Google converte para Google Docs.
 // Só funções puras, como em modelo.js.
 import {
-  MODALIDADES, SITUACOES, STATUS, TIPOS_DOCUMENTO, dataCheia, efetiva, formatarDocumento, hoje, hora, reais,
+  MODALIDADES, SITUACOES, STATUS, dataCheia, efetiva, enderecoDe, formatarDocumento, hoje, hora, nomeDoTipo, reais,
 } from './modelo.js';
 
 const seguro = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -21,10 +21,9 @@ function registrosDe(p, { sessoes, documentos, notas }, agora) {
 }
 
 function cadastro(p) {
-  const endereco = [p.logradouro, p.numero, p.complemento, p.bairro, p.cidade, p.uf, p.cep].filter(Boolean).join(', ');
   const campos = {
     Situação: SITUACOES[p.situacao], Nascimento: p.nascimento && dataCheia(p.nascimento), CPF: formatarDocumento(p.cpf),
-    Telefone: p.telefone, 'E-mail': p.email, Endereço: endereco,
+    Telefone: p.telefone, 'E-mail': p.email, Endereço: enderecoDe(p),
     'Responsável ou emergência': [p.contatoNome, p.contatoTelefone].filter(Boolean).join(', '),
     ...(p.quemPaga === 'outro' && { 'Nota em nome de': [p.pagadorNome, formatarDocumento(p.pagadorDocumento)].filter(Boolean).join(', ') }),
   };
@@ -40,9 +39,9 @@ function sessao(s, p, config, agora) {
   return `<h3>${dataCheia(s.inicio)}, às ${hora(s.inicio)}</h3><p><i>${detalhes}</i></p>${s.anotacoes ? paragrafo(s.anotacoes) : ''}`;
 }
 
-const documento = d => {
+const documento = (d, modelos) => {
   const nome = seguro(d.nome);
-  return `${dataCheia(d.data)} · ${TIPOS_DOCUMENTO[d.tipo]}: ${d.driveId ? `<a href="https://drive.google.com/open?id=${seguro(d.driveId)}">${nome}</a>` : nome}`;
+  return `${dataCheia(d.data)} · ${nomeDoTipo(d.tipo, modelos)}: ${d.driveId ? `<a href="https://drive.google.com/open?id=${seguro(d.driveId)}">${nome}</a>` : nome}`;
 };
 const nota = n => `${dataCheia(n.data)} · ${n.numero ? `nº ${seguro(n.numero)} · ` : ''}${reais(n.valor)}${n.status === 'cancelada' ? ' · Cancelada' : ''}`;
 
@@ -56,7 +55,7 @@ export function prontuarios(p, colecoes, config, agora) {
     const doAno = c => registros[c].filter(r => r.data.startsWith(ano));
     const sessoes = doAno('sessoes'), documentos = doAno('documentos'), notas = doAno('notas');
     const corpo = secao('Sessões', sessoes.map(s => sessao(s, p, config, agora)).join('') || '<p>Nenhuma sessão neste ano.</p>')
-      + secao('Documentos', documentos.length && lista(documentos.map(documento)) || '')
+      + secao('Documentos', documentos.length && lista(documentos.map(d => documento(d, colecoes.modelos))) || '')
       + secao('Notas fiscais', notas.length && lista(notas.map(nota)) || '');
     const psicologa = [config.profissional, config.crp && `CRP ${config.crp}`].filter(Boolean).join(', ');
     const topo = `<h1>Prontuário ${ano}: ${seguro(p.nome)}</h1>${psicologa && paragrafo(psicologa)}${secao('Cadastro', cadastro(p))}`;

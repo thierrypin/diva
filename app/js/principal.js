@@ -6,6 +6,7 @@ import { Paciente, Pacientes } from './telas/pacientes.js';
 import { Aviso, Avisos, NovoAviso } from './telas/avisos.js';
 import { Nota, Notas } from './telas/notas.js';
 import { Ajustes } from './telas/ajustes.js';
+import { Modelos } from './telas/modelos.js';
 
 // rota → [tela, nomes dos parâmetros, item do menu]
 const ROTAS = {
@@ -13,7 +14,7 @@ const ROTAS = {
   pacientes: [Pacientes, [], 'pacientes'], paciente: [Paciente, ['id', 'aba'], 'pacientes'],
   avisos: [Avisos, [], 'avisos'], 'novo-aviso': [NovoAviso, ['dia'], 'avisos'], aviso: [Aviso, ['id'], 'avisos'],
   notas: [Notas, ['mes'], 'notas'], nota: [Nota, ['id'], 'notas'],
-  ajustes: [Ajustes, [], 'ajustes'],
+  ajustes: [Ajustes, [], 'ajustes'], modelos: [Modelos, [], 'ajustes'],
 };
 const MENU = { agenda: 'Agenda', pacientes: 'Pacientes', avisos: 'Avisos', notas: 'Notas', ajustes: 'Ajustes' };
 
