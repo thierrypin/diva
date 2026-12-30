@@ -1,7 +1,7 @@
 import { Alerta, Cabecalho, Campo, Externo, Icone, Vazio, copiar, html, recado, useForm } from '../ui.js';
 import { anexar, completa, dados, pacientes, semRegistro, sessoes } from '../app.js';
 import {
-  STATUS, dataCheia, dataCurta, descricaoNota, faltaParaNota, formatarDocumento, hoje, hora, lerValor, mesLongo, montarNotas, numero, reais,
+  STATUS, dataCheia, dataCurta, descricaoNota, ehCobrada, ehFalta, faltaParaNota, formatarDocumento, hoje, hora, lerValor, mesLongo, montarNotas, numero, reais,
   sessoesSemNota, somaMeses, somar, tomador,
 } from '../modelo.js';
 import { BotaoArquivo, ListaDocumentos } from './pacientes.js';
@@ -31,9 +31,9 @@ export function Notas({ mes = hoje().slice(0, 7) }) {
       </div>
     <//>
     ${faltaCfg.length > 0 && html`<${Alerta}>Para preparar notas, preencha em <a href="#/ajustes">Ajustes</a>: ${faltaCfg.join(', ')}.<//>`}
-    ${pendentes > 0 && html`<${Alerta}>${quantas(pendentes)} deste mês sem registro. Só entram em nota as marcadas como realizadas. <a href="#/agenda">Ver na agenda</a><//>`}
+    ${pendentes > 0 && html`<${Alerta}>${quantas(pendentes)} deste mês sem registro. Só entram em nota as marcadas como realizadas ou falta cobrada. <a href="#/agenda">Ver na agenda</a><//>`}
     ${semNota.length > 0 && html`
-      <section><h2>Sessões realizadas sem nota</h2>
+      <section><h2>Sessões a cobrar sem nota</h2>
         <ul class="lista">${semNota.map(({ p, lista }) => {
           const falta = faltaParaNota(p);
           return html`<li key=${p.id} class="documento">
@@ -50,7 +50,7 @@ export function Notas({ mes = hoje().slice(0, 7) }) {
           <span class="valor">${reais(n.valor)}</span></a></li>`)}</ul>
         <p class="total">Emitido no mês: <b>${reais(somar(emitidas.map(n => n.valor)))}</b> em ${emitidas.length === 1 ? '1 nota' : `${emitidas.length} notas`}</p>
       </section>`}
-    ${!semNota.length && !notas.length && html`<${Vazio}>Nenhuma sessão realizada em ${mesLongo(mes)}.<//>`}`;
+    ${!semNota.length && !notas.length && html`<${Vazio}>Nenhuma sessão a cobrar em ${mesLongo(mes)}.<//>`}`;
 }
 
 export function Nota({ id }) {
@@ -83,7 +83,7 @@ function Preparada({ n, p }) {
   const faltaReforma = n.competencia >= '2027' && !(cfg.cst && cfg.classTrib && cfg.indicadorOperacao);
   const f = useForm({ numero: '' });
   const outras = new Set(dados.lista('notas').filter(x => x.id !== n.id && x.status !== 'cancelada').flatMap(x => x.sessoes));
-  const candidatas = sessoes(s => s.pacienteId === p.id && s.inicio.startsWith(n.mes) && ['realizada', 'falta'].includes(s.status) && !outras.has(s.id));
+  const candidatas = sessoes(s => s.pacienteId === p.id && s.inicio.startsWith(n.mes) && (ehCobrada(s) || ehFalta(s)) && !outras.has(s.id));
   const mudar = m => dados.salvar('notas', { id: n.id, ...m });
   const escolher = ids => {
     const lista = ids.map(i => dados.pega('sessoes', i)).filter(Boolean).map(completa).sort((a, b) => a.inicio.localeCompare(b.inicio));
@@ -116,7 +116,7 @@ function Preparada({ n, p }) {
       ${candidatas.map(s => html`<label key=${s.id} class="marcar">
         <input type="checkbox" checked=${n.sessoes.includes(s.id)}
           onChange=${e => { const marcada = e.target.checked; e.target.checked = n.sessoes.includes(s.id); escolher(marcada ? [...n.sessoes, s.id] : n.sessoes.filter(i => i !== s.id)); }} />
-        <span>${dataCurta(s.inicio)} às ${hora(s.inicio)} · ${reais(s.preco)}${s.status === 'falta' ? ` · ${STATUS.falta}` : ''}</span></label>`)}
+        <span>${dataCurta(s.inicio)} às ${hora(s.inicio)} · ${reais(s.preco)}${ehFalta(s) ? ` · ${STATUS[s.status]}` : ''}</span></label>`)}
       <div class="grade">
         <${Campo} rotulo="Competência"><input type="date" value=${n.competencia} onChange=${e => e.target.value && mudar({ competencia: e.target.value })} /><//>
         <${Campo} rotulo="Valor (R$)"><input inputmode="decimal" value=${numero(n.valor)} onChange=${e => mudar({ valor: lerValor(e.target.value) ?? 0 })} /><//>

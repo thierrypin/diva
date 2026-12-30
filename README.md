@@ -126,6 +126,7 @@ O app só enxerga os arquivos e a agenda que ele mesmo criou. O resto do Drive e
 
 ## Limites conhecidos
 
+- **O que entra na nota:** sessões *Realizada* e *Falta cobrada*. *Falta não cobrada* fica de fora, mas pode ser incluída à mão na nota preparada.
 - **Nota fiscal:** o app prepara a nota e mostra os campos na ordem do [Emissor Nacional](https://www.nfse.gov.br/EmissorNacional), para copiar com um toque; a emissão é feita lá. Emitir sozinho exigiria certificado digital e-CNPJ e um servidor, ou um serviço pago. Se o município dela usa outro emissor, os campos são quase os mesmos.
 - **Códigos fiscais:** os valores que já vêm em *Ajustes* (serviço 04.16.01 e NBS 1.2301.98.00) precisam ser confirmados com a contabilidade, assim como CST, cClassTrib e indicador da operação, pedidos a partir de 2027.
 - **WhatsApp:** o app abre cada conversa com a mensagem pronta e ela toca em enviar. Disparo automático só com a API oficial, que é paga e exige servidor; robôs não oficiais podem levar ao bloqueio do número.

@@ -3,7 +3,7 @@ import { abrirDisco, criarDados } from './dados.js';
 import { criarGoogle } from './google.js';
 import { criarSincronia } from './sincronia.js';
 import { conferirDocx, deTexto, paraTexto, preencherDocx } from './docx.js';
-import { camposDoModelo, dataLonga, efetiva, emailConvidado, hoje, hora, linkWhatsApp, preencher, primeiroNome, serieDaSessao, somaMinutos, agora, temOriginal } from './modelo.js';
+import { camposDoModelo, dataLonga, efetiva, ehCobrada, ehFalta, emailConvidado, hoje, hora, linkWhatsApp, preencher, primeiroNome, serieDaSessao, somaMinutos, agora, temOriginal } from './modelo.js';
 
 export let disco, dados, google, sinc;
 
@@ -33,7 +33,7 @@ export const semRegistro = () => sessoes(s => s.status === 'agendada' && s.inici
 
 // Ao registrar, preço, duração e modalidade deixam de acompanhar o cadastro: valem os do dia.
 export function registrar(s, status) {
-  const congelar = status === 'realizada' || status === 'falta';
+  const congelar = ehCobrada({ status }) || ehFalta({ status });
   return dados.salvar('sessoes', {
     id: s.id, status, ...(congelar ? { preco: s.preco, duracao: s.duracao, modalidade: s.modalidade } : {}),
   });

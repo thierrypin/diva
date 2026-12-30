@@ -6,7 +6,12 @@
 
 export const COLECOES = ['pacientes', 'sessoes', 'series', 'documentos', 'notas', 'avisos', 'config', 'modelos'];
 
-export const STATUS = { agendada: 'Agendada', realizada: 'Realizada', falta: 'Falta', cancelada: 'Cancelada' };
+// 'falta' é a não cobrada: assim as faltas registradas antes de existir a cobrada continuam fora das notas.
+export const STATUS = {
+  agendada: 'Agendada', realizada: 'Realizada', cancelada: 'Cancelada', faltaCobrada: 'Falta cobrada', falta: 'Falta não cobrada',
+};
+export const ehFalta = s => s.status === 'falta' || s.status === 'faltaCobrada';
+export const ehCobrada = s => s.status === 'realizada' || s.status === 'faltaCobrada';
 export const SITUACOES = { ativo: 'Em atendimento', pausado: 'Pausado', encerrado: 'Encerrado' };
 export const MODALIDADES = { presencial: 'Presencial', online: 'Online' };
 export const TIPOS_DOCUMENTO = {
@@ -180,7 +185,7 @@ export function eventoDaSessao(sessao, paciente, config) {
   const nome = nomeNaAgenda(paciente.nome, config.nomeNaAgenda), convidado = emailConvidado(paciente);
   return {
     // O convidado vê o mesmo título: neutro, e sem dizer que houve falta.
-    titulo: convidado ? `Sessão - ${nome}` : nome + (s.status === 'falta' ? ' (falta)' : ''),
+    titulo: convidado ? `Sessão - ${nome}` : nome + (ehFalta(s) ? ' (falta)' : ''),
     inicio: s.inicio,
     fim: somaMinutos(s.inicio, s.duracao),
     local: s.modalidade === 'online' ? paciente.linkFixo || '' : config.endereco || '',
@@ -389,10 +394,10 @@ export function descricaoNota(sessoes, config) {
   });
 }
 
-// Sessões realizadas no mês que ainda não estão em nenhuma nota. Atendimento gratuito não gera nota.
+// Sessões realizadas e faltas cobradas do mês que ainda não estão em nenhuma nota. Atendimento gratuito não gera nota.
 export function sessoesSemNota(sessoes, notas, mes) {
   const usadas = new Set(notas.filter(n => n.status !== 'cancelada').flatMap(n => n.sessoes));
-  return sessoes.filter(s => s.status === 'realizada' && s.preco !== 0 && s.inicio.startsWith(mes) && !usadas.has(s.id))
+  return sessoes.filter(s => ehCobrada(s) && s.preco !== 0 && s.inicio.startsWith(mes) && !usadas.has(s.id))
     .sort((a, b) => a.inicio.localeCompare(b.inicio));
 }
 

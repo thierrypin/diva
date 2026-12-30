@@ -67,7 +67,8 @@ export function Cartao({ s, comData, semNome, conflito }) {
       ${s.status === 'agendada' && terminou(s) && html`
         <div class="registro">
           <button onClick=${() => registrar(s, 'realizada')}><${Icone} n="certo" t="16" />Realizada</button>
-          <button onClick=${() => registrar(s, 'falta')}><${Icone} n="fechar" t="16" />Falta</button>
+          <button onClick=${() => registrar(s, 'faltaCobrada')}>${STATUS.faltaCobrada}</button>
+          <button onClick=${() => registrar(s, 'falta')}>${STATUS.falta}</button>
         </div>`}
     </article>`;
 }

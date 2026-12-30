@@ -104,11 +104,11 @@ main > form { gap: 16px; }
 .so-icone:hover { background: var(--verde-claro); color: var(--verde); }
 .texto { border: 0; padding: 0; background: none; font: inherit; color: var(--verde); text-decoration: underline; cursor: pointer; overflow-wrap: anywhere; }
 
-.segmentos { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--linha); border-radius: var(--raio); background: var(--papel); overflow: hidden; max-width: 560px; }
-.segmentos button { min-height: 44px; padding: 4px; border: 0; border-left: 1px solid var(--linha); background: none; color: var(--suave); font: inherit; font-size: .88rem; cursor: pointer; }
-.segmentos button:first-child { border-left: 0; }
+.segmentos { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1px; border: 1px solid var(--linha); border-radius: var(--raio); background: var(--linha); overflow: hidden; max-width: 560px; }
+.segmentos button { min-height: 44px; padding: 4px; border: 0; grid-column: span 2; background: var(--papel); color: var(--suave); font: inherit; font-size: .88rem; cursor: pointer; }
+.segmentos button:nth-child(n+4) { grid-column: span 3; }
 .segmentos button[aria-pressed=true] { background: var(--verde); color: var(--sobre-verde); font-weight: 600; }
-.segmentos button.falta[aria-pressed=true], .segmentos button.cancelada[aria-pressed=true] { background: var(--barro); color: var(--papel); }
+.segmentos button.falta[aria-pressed=true], .segmentos button.faltaCobrada[aria-pressed=true], .segmentos button.cancelada[aria-pressed=true] { background: var(--barro); color: var(--papel); }
 .segmentos button:focus-visible { outline-offset: -3px; }
 
 .abas { display: flex; gap: 20px; border-bottom: 1px solid var(--linha); }
@@ -192,20 +192,19 @@ input::placeholder { color: var(--suave); opacity: .7; }
 .quem em { font-weight: 600; }
 .sessao em::before { content: '· '; }
 .sessao.realizada em { color: var(--verde); }
-.sessao.falta em, em.conflito { color: var(--barro) !important; }
-.sessao.realizada, .sessao.falta, .sessao.cancelada { background: none; }
+.sessao.falta em, .sessao.faltaCobrada em, em.conflito { color: var(--barro) !important; }
+.sessao.realizada, .sessao.falta, .sessao.faltaCobrada, .sessao.cancelada { background: none; }
 .sessao.cancelada b { text-decoration: line-through; color: var(--suave); }
 .sessao.cancelada time { color: var(--suave); }
-.registro { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--linha); }
+.registro { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; border-top: 1px solid var(--linha); background: var(--linha); }
+.registro button:first-child { grid-column: 1 / -1; }
 .registro button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 4px; border: 0; background: var(--ocre-claro); color: var(--ocre); font: inherit; font-size: .86rem; font-weight: 600; cursor: pointer; }
-.registro button + button { border-left: 1px solid var(--linha); }
 .registro button:hover { filter: brightness(.96); }
 @container (max-width: 230px) {
   .sessao > a { flex-direction: column; gap: 2px; padding: 9px 10px; }
   .sessao em { flex-basis: 100%; }
   .sessao em::before { content: none; }
   .registro { grid-template-columns: 1fr; }
-  .registro button + button { border-left: 0; border-top: 1px solid var(--linha); }
 }
 .pendentes { border: 1px solid var(--linha); border-radius: var(--raio); background: var(--ocre-claro); }
 .pendentes summary { padding: 11px 14px; color: var(--ocre); font-weight: 600; cursor: pointer; }

@@ -139,6 +139,7 @@ test('evento da agenda respeita privacidade e link fixo', () => {
   assert.deepEqual(m.eventoDaSessao(s, paciente(), cfg),
     { titulo: 'Maria S.', inicio: '2026-12-28T23:30', fim: '2026-12-29T00:20', local: 'Rua A, 1', meet: false, convidado: null });
   const convidada = paciente({ convidar: true, email: ' maria@x.com ' });
+  assert.equal(m.eventoDaSessao({ ...s, status: 'faltaCobrada' }, convidada, cfg).titulo, 'Sessão - Maria S.', 'nem a falta cobrada');
   const ev = m.eventoDaSessao({ ...s, status: 'falta' }, convidada, cfg);
   assert.equal(ev.titulo, 'Sessão - Maria S.', 'o paciente não vê a falta');
   assert.equal(m.convidadoNa(m.assinatura(ev)), 'maria@x.com');
@@ -162,6 +163,7 @@ test('notas: por mês ou por sessão, sem repetir sessão já usada', () => {
   const cfg = { ...m.CONFIG_PADRAO, profissional: 'Psi. Ana Souza', crp: '06/12345' };
   const livres = m.sessoesSemNota(sessoes, [], '2026-12');
   assert.deepEqual(livres.map(x => x.id), ['a', 'b']);
+  assert.deepEqual(m.sessoesSemNota([...sessoes, s('e', '2026-12-18', 'faltaCobrada')], [], '2026-12').map(x => x.id), ['a', 'b', 'e'], 'falta só entra quando cobrada');
   assert.equal(m.sessoesSemNota([{ ...sessoes[0], preco: 0 }], [], '2026-12').length, 0, 'atendimento gratuito não gera nota');
   const [nota, ...resto] = m.montarNotas(paciente({ cobranca: 'mensal' }), livres, cfg);
   assert.equal(resto.length, 0);
