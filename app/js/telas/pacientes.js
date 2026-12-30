@@ -1,4 +1,4 @@
-import { Abas, Cabecalho, Campo, Externo, Icone, Opcoes, Vazio, baixarArquivo, html, linkDrive, recado, useForm, useState } from '../ui.js';
+import { Abas, Cabecalho, Campo, Externo, Icone, Opcoes, Segmentos, Vazio, baixarArquivo, html, linkDrive, recado, useForm, useState } from '../ui.js';
 import { anexar, dados, disco, excluirDocumento, excluirPaciente, google, modeloPreenchido, pacientes, sessoes, sinc } from '../app.js';
 import {
   DIAS_SEMANA, MODALIDADES, SITUACOES, agora, ajustarHorarios, dataCheia, documentoValido, formatarDocumento, hoje,
@@ -12,21 +12,28 @@ const semAcento = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 export function Pacientes() {
   const [busca, setBusca] = useState('');
   const [situacao, setSituacao] = useState('ativo');
+  const [modalidade, setModalidade] = useState('todos');
   const todos = pacientes();
-  const lista = todos.filter(p => busca ? semAcento(p.nome).includes(semAcento(busca)) : p.situacao === situacao);
+  const achados = todos.filter(p => busca ? semAcento(p.nome).includes(semAcento(busca)) : situacao === 'todas' || p.situacao === situacao);
+  const da = m => achados.filter(p => m === 'todos' || (p.modalidade ?? 'presencial') === m);
+  const lista = da(modalidade);
+  const contagens = Object.fromEntries(Object.entries({ todos: 'Todos', online: MODALIDADES.online, presencial: MODALIDADES.presencial })
+    .map(([m, rotulo]) => [m, `${rotulo} (${da(m).length})`]));
   return html`
     <${Cabecalho} titulo="Pacientes"><a class="botao principal" href="#/paciente/novo"><${Icone} n="mais" />Paciente</a><//>
     <div class="filtros">
       <label class="busca"><${Icone} n="busca" t="18" /><input type="search" placeholder="Buscar por nome" aria-label="Buscar por nome"
         value=${busca} onInput=${e => setBusca(e.target.value)} /></label>
-      <select aria-label="Situação" value=${situacao} onInput=${e => setSituacao(e.target.value)}><${Opcoes} de=${SITUACOES} /></select>
+      <select aria-label="Situação" value=${situacao} onInput=${e => setSituacao(e.target.value)}><${Opcoes} de=${{ ...SITUACOES, todas: 'Todas' }} /></select>
     </div>
+    ${todos.length > 0 && html`<${Segmentos} rotulo="Modalidade" opcoes=${contagens} valor=${modalidade} aoEscolher=${setModalidade} />`}
     ${lista.length ? html`<ul class="lista">${lista.map(p => html`
       <li key=${p.id}><a href="#/paciente/${p.id}/sessoes">
         <span class="quem"><b>${p.nome}</b><small><${Icone} n=${p.modalidade} t="14" />${horariosDe(p) || 'Sem horário fixo'}</small></span>
         <span class="valor">${reais(p.preco)}</span>
       </a></li>`)}</ul>`
-    : html`<${Vazio}>${busca ? 'Ninguém com esse nome.' : todos.length ? 'Ninguém nesta situação.' : html`Nenhum paciente ainda. <a href="#/paciente/novo">Cadastre o primeiro</a>.`}<//>`}`;
+    : html`<${Vazio}>${achados.length ? `Nenhum paciente ${MODALIDADES[modalidade].toLowerCase()} ${busca ? 'com esse nome' : situacao === 'todas' ? 'cadastrado' : 'nesta situação'}.`
+      : busca ? 'Ninguém com esse nome.' : todos.length ? 'Ninguém nesta situação.' : html`Nenhum paciente ainda. <a href="#/paciente/novo">Cadastre o primeiro</a>.`}<//>`}`;
 }
 
 export function Paciente({ id, aba = 'sessoes' }) {
